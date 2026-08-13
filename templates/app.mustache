@@ -1,0 +1,63 @@
+{{!
+    @template local_student_export/app
+}}
+
+<div class="local-student-export" data-region="student-export-app">
+
+    <div class="lse-dashboard-hero">
+        <div>
+            <span class="lse-eyebrow">Compliance Evidence Collector</span>
+            <h2>{{heading}}</h2>
+            <p>{{description}}</p>
+        </div>
+
+        <div class="lse-hero-badge">
+            <span>VET/RTO</span>
+            <strong>Evidence Export</strong>
+        </div>
+    </div>
+
+    <div class="lse-overview-grid" aria-label="Export workflow overview">
+        <div class="lse-overview-card">
+            <span class="lse-overview-number">01</span>
+            <strong>Student</strong>
+            <small>Search and select learner records</small>
+        </div>
+
+        <div class="lse-overview-card">
+            <span class="lse-overview-number">02</span>
+            <strong>Course</strong>
+            <small>Review enrolled course evidence</small>
+        </div>
+
+        <div class="lse-overview-card">
+            <span class="lse-overview-number">03</span>
+            <strong>Assessment</strong>
+            <small>Quizzes, assignments, knowledge checks</small>
+        </div>
+
+        <div class="lse-overview-card">
+            <span class="lse-overview-number">04</span>
+            <strong>Export</strong>
+            <small>PDF reports and ZIP evidence packs</small>
+        </div>
+    </div>
+
+    <div class="card lse-workspace-card">
+        <div class="lse-workspace-header">
+            <div>
+                <span class="lse-eyebrow">Control Panel</span>
+                <h3>Evidence Export Workspace</h3>
+            </div>
+            <span class="lse-live-pill">AJAX Enabled</span>
+        </div>
+
+        <div class="card-body">
+            <div data-region="student-export-content">
+                <div class="alert alert-info mb-0">
+                    {{#str}} loading, local_student_export {{/str}}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
