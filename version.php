@@ -17,8 +17,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_student_export';
-$plugin->version   = 2026071500;
+$plugin->version   = 2026120700;
 $plugin->requires  = 2023042400; // Moodle 4.2.0.
-$plugin->supported = [402, 502];
+$plugin->supported = [402, 503];
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '0.2.1';
+$plugin->release   = '0.2.2';
