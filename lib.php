@@ -25,10 +25,9 @@
  */
 
 /**
- * Add plugin page to the site administration tree.
+ * Add the export link to the navigation.
  *
- * @param navigation_node $adminroot
- * @param stdClass $settings
+ * @param global_navigation $navigation The global navigation tree.
  */
 function local_student_export_extend_navigation(global_navigation $navigation): void {
     global $PAGE;

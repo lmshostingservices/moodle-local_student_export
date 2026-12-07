@@ -159,6 +159,7 @@ class assignment_exporter {
      * @param \stdClass $course
      * @param \stdClass $cm
      * @param \context_module $modulecontext
+     * @param string $mode
      */
     public static function download(
         \stdClass $user,
@@ -246,6 +247,7 @@ class assignment_exporter {
      * @param \stdClass|null $grader
      * @param array $manifest
      * @param string $tempdir
+     * @param string $onlinetext
      * @return string
      */
     private static function create_cover_sheet(
@@ -317,6 +319,7 @@ class assignment_exporter {
      * @param \stdClass|null $grade
      * @param \stdClass|null $grader
      * @param array $manifest
+     * @param string $onlinetext
      * @return string
      */
     private static function cover_sheet_html(

@@ -146,6 +146,7 @@ class quiz_exporter {
      * @param \stdClass $course
      * @param \stdClass $cm
      * @param \context_module $modulecontext
+     * @param string $mode
      */
     public static function download(
         \stdClass $user,
