@@ -25,8 +25,6 @@ use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Get completed activities for a selected user, course, and evidence category.
  *
@@ -35,6 +33,11 @@ defined('MOODLE_INTERNAL') || die();
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class get_completed_activities extends external_api {
+    /**
+     * Execute parameters.
+     *
+     * @return external_function_parameters
+     */
     public static function execute_parameters(): external_function_parameters {
         return new external_function_parameters([
             'userid' => new external_value(PARAM_INT, 'User ID'),
@@ -43,6 +46,14 @@ class get_completed_activities extends external_api {
         ]);
     }
 
+    /**
+     * Execute.
+     *
+     * @param int $userid
+     * @param int $courseid
+     * @param string $category
+     * @return array
+     */
     public static function execute(int $userid, int $courseid, string $category): array {
         global $DB;
 
@@ -216,33 +227,33 @@ class get_completed_activities extends external_api {
         return $activities;
     }
 
-   /**
- * Get completed custom knowledge check activities.
- *
- * Only show knowledge checks when the student has both:
- * 1. A completed attempt (status = 1), and
- * 2. Moodle completion marked done.
- *
- * @param int $userid
- * @param int $courseid
- * @return array
- */
-private static function get_completed_knowledge_checks(int $userid, int $courseid): array {
-    global $DB;
+    /**
+     * Get completed custom knowledge check activities.
+     *
+     * Only show knowledge checks when the student has both:
+     * 1. A completed attempt (status = 1), and
+     * 2. Moodle completion marked done.
+     *
+     * @param int $userid
+     * @param int $courseid
+     * @return array
+     */
+    private static function get_completed_knowledge_checks(int $userid, int $courseid): array {
+        global $DB;
 
-    if (!$DB->record_exists('modules', ['name' => 'knowledgecheck'])) {
-        return [];
-    }
+        if (!$DB->record_exists('modules', ['name' => 'knowledgecheck'])) {
+            return [];
+        }
 
-    if (!$DB->get_manager()->table_exists('knowledgecheck_attempts')) {
-        return [];
-    }
+        if (!$DB->get_manager()->table_exists('knowledgecheck_attempts')) {
+            return [];
+        }
 
-    if (!$DB->get_manager()->table_exists('course_modules_completion')) {
-        return [];
-    }
+        if (!$DB->get_manager()->table_exists('course_modules_completion')) {
+            return [];
+        }
 
-    $sql = "SELECT cm.id AS cmid,
+        $sql = "SELECT cm.id AS cmid,
                    kc.id AS instanceid,
                    kc.name,
                    MAX(kca.timeended) AS completedtime,
@@ -267,18 +278,18 @@ private static function get_completed_knowledge_checks(int $userid, int $coursei
           GROUP BY cm.id, kc.id, kc.name
           ORDER BY kc.name ASC";
 
-    $records = $DB->get_records_sql($sql, [
+        $records = $DB->get_records_sql($sql, [
         'modname' => 'knowledgecheck',
         'userid' => $userid,
         'completedstatus' => 1,
         'cmcuserid' => $userid,
         'courseid' => $courseid,
-    ]);
+        ]);
 
-    $activities = [];
+        $activities = [];
 
-    foreach ($records as $record) {
-        $activities[] = [
+        foreach ($records as $record) {
+            $activities[] = [
             'cmid' => (int)$record->cmid,
             'instanceid' => (int)$record->instanceid,
             'name' => $record->name,
@@ -288,12 +299,17 @@ private static function get_completed_knowledge_checks(int $userid, int $coursei
             'status' => 'Completed',
             'grade' => '',
             'attemptcount' => (int)$record->attemptcount,
-        ];
+            ];
+        }
+
+        return $activities;
     }
 
-    return $activities;
-}
-
+    /**
+     * Execute returns.
+     *
+     * @return external_multiple_structure
+     */
     public static function execute_returns(): external_multiple_structure {
         return new external_multiple_structure(
             new external_single_structure([

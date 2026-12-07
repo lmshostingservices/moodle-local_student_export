@@ -22,6 +22,7 @@ define([
         searchResults: '[data-region="student-search-results"]'
     };
 
+    // eslint-disable-next-line no-unused-vars
     let searchTimer = null;
 
    let userSearchTimer = null;
@@ -61,11 +62,11 @@ const searchUsers = async(query = '', page = 0) => {
 };
 
     /**
- * Get enrolled courses for a user.
-    *
-    * @param {Number} userid User ID.
-    * @returns {Promise<Array>}
-    */
+     * Get enrolled courses for a user.
+     *
+     * @param {Number} userid User ID.
+     * @returns {Promise<Array>}
+     */
     const getUserCourses = async(userid) => {
         const requests = Ajax.call([{
             methodname: 'local_student_export_get_user_courses',
@@ -77,13 +78,13 @@ const searchUsers = async(query = '', page = 0) => {
         return requests[0];
     };
     /**
- * Get completed activities for a user/course/category.
- *
- * @param {Number} userid User ID.
- * @param {Number} courseid Course ID.
- * @param {String} category Evidence category.
- * @returns {Promise<Array>}
- */
+     * Get completed activities for a user/course/category.
+     *
+     * @param {Number} userid User ID.
+     * @param {Number} courseid Course ID.
+     * @param {String} category Evidence category.
+     * @returns {Promise<Array>}
+     */
 const getCompletedActivities = async(userid, courseid, category) => {
     const requests = Ajax.call([{
         methodname: 'local_student_export_get_completed_activities',
@@ -134,11 +135,11 @@ const getCompletedActivities = async(userid, courseid, category) => {
         return div.innerHTML;
     };
     /**
- * Render dashboard navigation bar.
- *
- * @param {String} step Current step.
- * @returns {String}
- */
+     * Render dashboard navigation bar.
+     *
+     * @param {String} step Current step.
+     * @returns {String}
+     */
 const renderFlowNav = (step) => {
     const steps = {
         users: 'Students',
@@ -191,11 +192,11 @@ const renderFlowNav = (step) => {
     `;
 };
     /**
- * Render user search results.
- *
- * @param {HTMLElement} target Results region.
- * @param {Object} response User search response.
- */
+     * Render user search results.
+     *
+     * @param {HTMLElement} target Results region.
+     * @param {Object} response User search response.
+     */
 const renderUserResults = (target, response) => {
     const users = response.users || [];
 
@@ -291,12 +292,13 @@ const loadUserPage = async(query = '', page = 0) => {
 };
 
     /**
- * Render enrolled courses.
- *
- * @param {HTMLElement} target Target region.
- * @param {Array} courses Course records.
- * @param {String} studentName Selected student name.
- */
+     * Render enrolled courses.
+     *
+     * @param {HTMLElement} target Target region.
+     * @param {Array} courses Course records.
+     * @param {String} studentName Selected student name.
+     * @param {*} userid
+     */
 const renderCourseResults = (target, courses, studentName, userid) => {
     if (!courses.length) {
        target.innerHTML =

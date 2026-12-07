@@ -32,46 +32,81 @@ require_once(__DIR__ . '/pdf_layout.php');
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class assignment_exporter {
-public static function generate_file(
-    \stdClass $user,
-    \stdClass $course,
-    \stdClass $cm,
-    \context_module $modulecontext
-): string {
-    global $DB;
+    /**
+     * Generate file.
+     *
+     * @param \stdClass $user
+     * @param \stdClass $course
+     * @param \stdClass $cm
+     * @param \context_module $modulecontext
+     * @return string
+     */
+    public static function generate_file(
+        \stdClass $user,
+        \stdClass $course,
+        \stdClass $cm,
+        \context_module $modulecontext
+    ): string {
+        global $DB;
 
-    $assignment = $DB->get_record('assign', [
+        $assignment = $DB->get_record('assign', [
         'id' => $cm->instance,
         'course' => $course->id,
-    ], '*', MUST_EXIST);
+        ], '*', MUST_EXIST);
 
-    $submission = $DB->get_record('assign_submission', [
+        $submission = $DB->get_record('assign_submission', [
         'assignment' => $assignment->id,
         'userid' => $user->id,
         'latest' => 1,
-    ], '*', MUST_EXIST);
+        ], '*', MUST_EXIST);
 
-    $grade = $DB->get_record('assign_grades', [
+        $grade = $DB->get_record('assign_grades', [
         'assignment' => $assignment->id,
         'userid' => $user->id,
         'attemptnumber' => $submission->attemptnumber,
-    ]) ?: null;
+        ]) ?: null;
 
-    $grader = null;
-    if ($grade && !empty($grade->grader)) {
-        $grader = $DB->get_record('user', [
+        $grader = null;
+        if ($grade && !empty($grade->grader)) {
+            $grader = $DB->get_record('user', [
             'id' => $grade->grader,
             'deleted' => 0,
-        ]) ?: null;
-    }
+            ]) ?: null;
+        }
 
-    $manifest = [];
-    $onlinetext = self::get_online_text_submission($assignment, $submission, $modulecontext);
-    $filecount = self::count_submission_files($modulecontext, $submission);
-    $tempdir = make_request_directory();
+        $manifest = [];
+        $onlinetext = self::get_online_text_submission($assignment, $submission, $modulecontext);
+        $filecount = self::count_submission_files($modulecontext, $submission);
+        $tempdir = make_request_directory();
 
-    if ($filecount === 0 && $onlinetext !== '') {
-        return self::create_cover_sheet(
+        if ($filecount === 0 && $onlinetext !== '') {
+            return self::create_cover_sheet(
+                $user,
+                $course,
+                $assignment,
+                $submission,
+                $grade,
+                $grader,
+                $manifest,
+                $tempdir,
+                $onlinetext
+            );
+        }
+
+        $zip = new \ZipArchive();
+
+        $safeuser = clean_param(fullname($user), PARAM_FILE);
+        $safeactivity = clean_param($assignment->name, PARAM_FILE);
+        $zipname = $safeuser . '-' . $safeactivity . '-evidence.zip';
+        $zippath = $tempdir . '/' . $zipname;
+
+        if ($zip->open($zippath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            throw new \moodle_exception('errorexportfailed', 'local_student_export', '', null, 'Could not create ZIP file.');
+        }
+
+        $entriesadded = self::add_submission_files($zip, $modulecontext, $submission, $manifest);
+
+        $coverpath = self::create_cover_sheet(
             $user,
             $course,
             $assignment,
@@ -82,66 +117,40 @@ public static function generate_file(
             $tempdir,
             $onlinetext
         );
-    }
 
-    $zip = new \ZipArchive();
-
-    $safeuser = clean_param(fullname($user), PARAM_FILE);
-    $safeactivity = clean_param($assignment->name, PARAM_FILE);
-    $zipname = $safeuser . '-' . $safeactivity . '-evidence.zip';
-    $zippath = $tempdir . '/' . $zipname;
-
-    if ($zip->open($zippath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
-        throw new \moodle_exception('errorexportfailed', 'local_student_export', '', null, 'Could not create ZIP file.');
-    }
-
-    $entriesadded = self::add_submission_files($zip, $modulecontext, $submission, $manifest);
-
-    $coverpath = self::create_cover_sheet(
-        $user,
-        $course,
-        $assignment,
-        $submission,
-        $grade,
-        $grader,
-        $manifest,
-        $tempdir,
-        $onlinetext
-    );
-
-    if (!is_readable($coverpath)) {
-        $zip->close();
-        throw new \moodle_exception('errorexportfailed', 'local_student_export', '', null, 'Cover PDF was not created.');
-    }
-
-    if (!$zip->addFile($coverpath, 'compliance-cover-sheet.pdf')) {
-        $zip->close();
-        throw new \moodle_exception('errorexportfailed', 'local_student_export', '', null, 'Could not add cover PDF to ZIP.');
-    }
-
-    $entriesadded++;
-
-    $finalmarkingsheet = self::find_final_marking_sheet($user, $course, $modulecontext);
-    if ($finalmarkingsheet && is_readable($finalmarkingsheet)) {
-        if ($zip->addFile($finalmarkingsheet, 'final-marking-sheet.pdf')) {
-            $entriesadded++;
+        if (!is_readable($coverpath)) {
+            $zip->close();
+            throw new \moodle_exception('errorexportfailed', 'local_student_export', '', null, 'Cover PDF was not created.');
         }
-    }
 
-    if ($entriesadded === 0) {
+        if (!$zip->addFile($coverpath, 'compliance-cover-sheet.pdf')) {
+            $zip->close();
+            throw new \moodle_exception('errorexportfailed', 'local_student_export', '', null, 'Could not add cover PDF to ZIP.');
+        }
+
+        $entriesadded++;
+
+        $finalmarkingsheet = self::find_final_marking_sheet($user, $course, $modulecontext);
+        if ($finalmarkingsheet && is_readable($finalmarkingsheet)) {
+            if ($zip->addFile($finalmarkingsheet, 'final-marking-sheet.pdf')) {
+                $entriesadded++;
+            }
+        }
+
+        if ($entriesadded === 0) {
+            $zip->close();
+            throw new \moodle_exception('errorexportfailed', 'local_student_export', '', null, 'ZIP contains no files.');
+        }
+
         $zip->close();
-        throw new \moodle_exception('errorexportfailed', 'local_student_export', '', null, 'ZIP contains no files.');
+        clearstatcache(true, $zippath);
+
+        if (!file_exists($zippath) || filesize($zippath) <= 0) {
+            throw new \moodle_exception('errorexportfailed', 'local_student_export', '', null, 'ZIP file was created empty.');
+        }
+
+        return $zippath;
     }
-
-    $zip->close();
-    clearstatcache(true, $zippath);
-
-    if (!file_exists($zippath) || filesize($zippath) <= 0) {
-        throw new \moodle_exception('errorexportfailed', 'local_student_export', '', null, 'ZIP file was created empty.');
-    }
-
-    return $zippath;
-}
 
     /**
      * Download assignment evidence ZIP.
@@ -158,7 +167,7 @@ public static function generate_file(
         \context_module $modulecontext,
         string $mode = 'download'
     ): void {
-       $filepath = self::generate_file($user, $course, $cm, $modulecontext);
+        $filepath = self::generate_file($user, $course, $cm, $modulecontext);
 
         $filename = basename($filepath);
         $forcedownload = ($mode !== 'view');
@@ -240,17 +249,17 @@ public static function generate_file(
      * @return string
      */
     private static function create_cover_sheet(
-    \stdClass $user,
-    \stdClass $course,
-    \stdClass $assignment,
-    \stdClass $submission,
-    ?\stdClass $grade,
-    ?\stdClass $grader,
-    array $manifest,
-    string $tempdir,
-    string $onlinetext = ''
-): string {
-    global $SITE;
+        \stdClass $user,
+        \stdClass $course,
+        \stdClass $assignment,
+        \stdClass $submission,
+        ?\stdClass $grade,
+        ?\stdClass $grader,
+        array $manifest,
+        string $tempdir,
+        string $onlinetext = ''
+    ): string {
+        global $SITE;
         $pdf = new \pdf('P', 'mm', 'A4', true, 'UTF-8', false);
 
         $pdf->SetCreator('Moodle local_student_export');
@@ -310,16 +319,16 @@ public static function generate_file(
      * @param array $manifest
      * @return string
      */
-   private static function cover_sheet_html(
-    \stdClass $user,
-    \stdClass $course,
-    \stdClass $assignment,
-    \stdClass $submission,
-    ?\stdClass $grade,
-    ?\stdClass $grader,
-    array $manifest,
-    string $onlinetext = ''
-): string {
+    private static function cover_sheet_html(
+        \stdClass $user,
+        \stdClass $course,
+        \stdClass $assignment,
+        \stdClass $submission,
+        ?\stdClass $grade,
+        ?\stdClass $grader,
+        array $manifest,
+        string $onlinetext = ''
+    ): string {
         $gradername = $grader ? fullname($grader) : 'Not graded';
         $gradestr = '-';
 
@@ -471,68 +480,68 @@ public static function generate_file(
         return null;
     }
     /**
- * Count uploaded assignment submission files.
- *
- * @param \context_module $modulecontext
- * @param \stdClass $submission
- * @return int
- */
-private static function count_submission_files(
-    \context_module $modulecontext,
-    \stdClass $submission
-): int {
-    $fs = get_file_storage();
+     * Count uploaded assignment submission files.
+     *
+     * @param \context_module $modulecontext
+     * @param \stdClass $submission
+     * @return int
+     */
+    private static function count_submission_files(
+        \context_module $modulecontext,
+        \stdClass $submission
+    ): int {
+        $fs = get_file_storage();
 
-    $files = $fs->get_area_files(
-        $modulecontext->id,
-        'assignsubmission_file',
-        'submission_files',
-        $submission->id,
-        'filename',
-        false
-    );
+        $files = $fs->get_area_files(
+            $modulecontext->id,
+            'assignsubmission_file',
+            'submission_files',
+            $submission->id,
+            'filename',
+            false
+        );
 
-    $count = 0;
+        $count = 0;
 
-    foreach ($files as $file) {
-        if (!$file->is_directory()) {
-            $count++;
+        foreach ($files as $file) {
+            if (!$file->is_directory()) {
+                $count++;
+            }
         }
+
+        return $count;
     }
 
-    return $count;
-}
+    /**
+     * Get online text assignment submission HTML.
+     *
+     * @param \stdClass $assignment
+     * @param \stdClass $submission
+     * @param \context_module $modulecontext
+     * @return string
+     */
+    private static function get_online_text_submission(
+        \stdClass $assignment,
+        \stdClass $submission,
+        \context_module $modulecontext
+    ): string {
+        global $DB, $SITE;
 
-/**
- * Get online text assignment submission HTML.
- *
- * @param \stdClass $assignment
- * @param \stdClass $submission
- * @param \context_module $modulecontext
- * @return string
- */
-private static function get_online_text_submission(
-    \stdClass $assignment,
-    \stdClass $submission,
-    \context_module $modulecontext
-): string {
-    global $DB, $SITE;
+        if (!$DB->get_manager()->table_exists('assignsubmission_onlinetext')) {
+            return '';
+        }
 
-    if (!$DB->get_manager()->table_exists('assignsubmission_onlinetext')) {
-        return '';
-    }
-
-    $record = $DB->get_record('assignsubmission_onlinetext', [
+        $record = $DB->get_record('assignsubmission_onlinetext', [
         'assignment' => $assignment->id,
         'submission' => $submission->id,
-    ]);
+        ]);
 
-    if (!$record || trim((string)$record->onlinetext) === '') {
-        return '';
-    }
+        if (!$record || trim((string)$record->onlinetext) === '') {
+            return '';
+        }
 
-    return format_text($record->onlinetext, $record->onlineformat, [
+        return format_text($record->onlinetext, $record->onlineformat, [
         'context' => $modulecontext,
-    ]);
-}
+        ]);
+    }
 }

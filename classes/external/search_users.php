@@ -25,16 +25,19 @@ use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Search and paginate users for the Student Evidence Export interface.
  *
  * @package    local_student_export
  * @copyright  2026 LMS-Labs
- * @license    http://www.gnu.org/licenses/gpl-3.0.html GNU GPL v3 or later
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class search_users extends external_api {
+    /**
+     * Execute parameters.
+     *
+     * @return external_function_parameters
+     */
     public static function execute_parameters(): external_function_parameters {
         return new external_function_parameters([
             'query' => new external_value(PARAM_TEXT, 'Search query', VALUE_DEFAULT, ''),
@@ -43,6 +46,14 @@ class search_users extends external_api {
         ]);
     }
 
+    /**
+     * Execute.
+     *
+     * @param string $query
+     * @param int $page
+     * @param int $perpage
+     * @return array
+     */
     public static function execute(string $query = '', int $page = 0, int $perpage = 20): array {
         global $DB;
 
@@ -137,6 +148,11 @@ class search_users extends external_api {
         ];
     }
 
+    /**
+     * Execute returns.
+     *
+     * @return external_single_structure
+     */
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
             'users' => new external_multiple_structure(

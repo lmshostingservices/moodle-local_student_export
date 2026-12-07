@@ -33,95 +33,104 @@ require_once(__DIR__ . '/pdf_layout.php');
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class knowledgecheck_exporter {
-public static function generate_file(
-    \stdClass $user,
-    \stdClass $course,
-    \stdClass $cm,
-    \context_module $modulecontext
-): string {
-    global $DB, $SITE;
+    /**
+     * Generate file.
+     *
+     * @param \stdClass $user
+     * @param \stdClass $course
+     * @param \stdClass $cm
+     * @param \context_module $modulecontext
+     * @return string
+     */
+    public static function generate_file(
+        \stdClass $user,
+        \stdClass $course,
+        \stdClass $cm,
+        \context_module $modulecontext
+    ): string {
+        global $DB, $SITE;
 
-    if (!$DB->get_manager()->table_exists('knowledgecheck_attempts')) {
-        throw new \moodle_exception(
-            'errorexportfailed',
-            'local_student_export',
-            '',
-            null,
-            'Knowledge check attempts table was not found.'
-        );
-    }
+        if (!$DB->get_manager()->table_exists('knowledgecheck_attempts')) {
+            throw new \moodle_exception(
+                'errorexportfailed',
+                'local_student_export',
+                '',
+                null,
+                'Knowledge check attempts table was not found.'
+            );
+        }
 
-    $knowledgecheck = $DB->get_record('knowledgecheck', [
+        $knowledgecheck = $DB->get_record('knowledgecheck', [
         'id' => $cm->instance,
         'course' => $course->id,
-    ], '*', MUST_EXIST);
+        ], '*', MUST_EXIST);
 
-    $attempts = $DB->get_records_sql(
-        "SELECT kca.*
+        $attempts = $DB->get_records_sql(
+            "SELECT kca.*
            FROM {knowledgecheck_attempts} kca
           WHERE kca.knowledgecheckid = :knowledgecheckid
             AND kca.userid = :userid
             AND kca.status = :completed
        ORDER BY kca.timeended ASC, kca.id ASC",
-        [
+            [
             'knowledgecheckid' => $knowledgecheck->id,
             'userid' => $user->id,
             'completed' => 1,
-        ]
-    );
-
-    if (!$attempts) {
-        throw new \moodle_exception(
-            'errorexportfailed',
-            'local_student_export',
-            '',
-            null,
-            'No completed knowledge check attempts found for this student.'
+            ]
         );
-    }
 
-    $attemptsummary = self::get_attempt_summary($knowledgecheck->id, $user->id);
-    $attemptblocks = [];
+        if (!$attempts) {
+            throw new \moodle_exception(
+                'errorexportfailed',
+                'local_student_export',
+                '',
+                null,
+                'No completed knowledge check attempts found for this student.'
+            );
+        }
 
-    foreach ($attempts as $attempt) {
-        $questions = self::get_question_evidence($knowledgecheck, $attempt, $modulecontext);
+        $attemptsummary = self::get_attempt_summary($knowledgecheck->id, $user->id);
+        $attemptblocks = [];
 
-        $attemptblocks[] = [
+        foreach ($attempts as $attempt) {
+            $questions = self::get_question_evidence($knowledgecheck, $attempt, $modulecontext);
+
+            $attemptblocks[] = [
             'attempt' => $attempt,
             'questions' => $questions,
             'score' => self::calculate_score($questions),
-        ];
-    }
+            ];
+        }
 
-    $timeline = self::get_activity_timeline($user->id, $course->id, $cm->id);
+        $timeline = self::get_activity_timeline($user->id, $course->id, $cm->id);
 
-    $firstattempt = null;
-    $lastattempt = null;
+        $firstattempt = null;
+        $lastattempt = null;
 
-    if (!empty($attemptblocks)) {
-        $firstblock = reset($attemptblocks);
-        $lastblock = end($attemptblocks);
+        if (!empty($attemptblocks)) {
+            $firstblock = reset($attemptblocks);
+            $lastblock = end($attemptblocks);
 
-        $firstattempt = $firstblock['attempt'];
-        $lastattempt = $lastblock['attempt'];
+            $firstattempt = $firstblock['attempt'];
+            $lastattempt = $lastblock['attempt'];
 
-        reset($attemptblocks);
-    }
+            reset($attemptblocks);
+        }
 
-    $commenced = '-';
-    $submitted = '-';
-    $assessed = '-';
+        $commenced = '-';
+        $submitted = '-';
+        $assessed = '-';
 
-    if ($firstattempt && !empty($firstattempt->timestarted)) {
-        $commenced = userdate((int)$firstattempt->timestarted);
-    }
+        if ($firstattempt && !empty($firstattempt->timestarted)) {
+            $commenced = userdate((int)$firstattempt->timestarted);
+        }
 
-    if ($lastattempt && !empty($lastattempt->timeended)) {
-        $submitted = userdate((int)$lastattempt->timeended);
-        $assessed = userdate((int)$lastattempt->timeended);
-    }
+        if ($lastattempt && !empty($lastattempt->timeended)) {
+            $submitted = userdate((int)$lastattempt->timeended);
+            $assessed = userdate((int)$lastattempt->timeended);
+        }
 
-    $headerdata = [
+        $headerdata = [
         'student' => fullname($user),
         'school' => $course->fullname,
         'intake' => $course->shortname,
@@ -135,43 +144,43 @@ public static function generate_file(
         'assessed' => $assessed,
         'assessedby' => 'Auto-marked',
         'informationtitle' => $knowledgecheck->name,
-    ];
+        ];
 
-    $pdf = new \pdf('P', 'mm', 'A4', true, 'UTF-8', false);
-    $pdf->SetCreator('Moodle local_student_export');
-    $pdf->SetAuthor('Moodle');
-    $pdf->SetTitle('Knowledge Check Assessment Evidence');
-    $pdf->SetSubject('Assessment evidence');
-    $pdf->SetMargins(15, 15, 15);
-    $pdf->AddPage();
+        $pdf = new \pdf('P', 'mm', 'A4', true, 'UTF-8', false);
+        $pdf->SetCreator('Moodle local_student_export');
+        $pdf->SetAuthor('Moodle');
+        $pdf->SetTitle('Knowledge Check Assessment Evidence');
+        $pdf->SetSubject('Assessment evidence');
+        $pdf->SetMargins(15, 15, 15);
+        $pdf->AddPage();
 
-    $html = pdf_layout::activity_record_header_html($headerdata) .
+        $html = pdf_layout::activity_record_header_html($headerdata) .
         self::pdf_html($user, $course, $knowledgecheck, $attemptblocks, $timeline, $attemptsummary);
 
-    $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML($html, true, false, true, false, '');
 
-    $safeuser = clean_param(fullname($user), PARAM_FILE);
-    $safeactivity = clean_param($knowledgecheck->name, PARAM_FILE);
-    $filename = $safeuser . '-' . $safeactivity . '-knowledgecheck-evidence.pdf';
+        $safeuser = clean_param(fullname($user), PARAM_FILE);
+        $safeactivity = clean_param($knowledgecheck->name, PARAM_FILE);
+        $filename = $safeuser . '-' . $safeactivity . '-knowledgecheck-evidence.pdf';
 
-    $tempdir = make_request_directory();
-    $pdfpath = $tempdir . '/' . $filename;
+        $tempdir = make_request_directory();
+        $pdfpath = $tempdir . '/' . $filename;
 
-    $pdf->Output($pdfpath, 'F');
-    clearstatcache(true, $pdfpath);
+        $pdf->Output($pdfpath, 'F');
+        clearstatcache(true, $pdfpath);
 
-    if (!file_exists($pdfpath) || filesize($pdfpath) <= 0) {
-        throw new \moodle_exception(
-            'errorexportfailed',
-            'local_student_export',
-            '',
-            null,
-            'Knowledge check PDF file was created empty.'
-        );
+        if (!file_exists($pdfpath) || filesize($pdfpath) <= 0) {
+            throw new \moodle_exception(
+                'errorexportfailed',
+                'local_student_export',
+                '',
+                null,
+                'Knowledge check PDF file was created empty.'
+            );
+        }
+
+        return $pdfpath;
     }
-
-    return $pdfpath;
-}
 
     /**
      * Download knowledge check evidence PDF.
@@ -182,11 +191,11 @@ public static function generate_file(
      * @param \context_module $modulecontext
      */
     public static function download(
-    \stdClass $user,
-    \stdClass $course,
-    \stdClass $cm,
-    \context_module $modulecontext,
-    string $mode = 'download'
+        \stdClass $user,
+        \stdClass $course,
+        \stdClass $cm,
+        \context_module $modulecontext,
+        string $mode = 'download'
     ): void {
         $filepath = self::generate_file($user, $course, $cm, $modulecontext);
 
@@ -248,57 +257,57 @@ public static function generate_file(
         return $questions;
     }
     /**
- * Get attempt summary for a user on a knowledge check.
- *
- * @param int $knowledgecheckid
- * @param int $userid
- * @return array
- */
-private static function get_attempt_summary(int $knowledgecheckid, int $userid): array {
-    global $DB, $SITE;
+     * Get attempt summary for a user on a knowledge check.
+     *
+     * @param int $knowledgecheckid
+     * @param int $userid
+     * @return array
+     */
+    private static function get_attempt_summary(int $knowledgecheckid, int $userid): array {
+        global $DB, $SITE;
 
-    $totalattempts = 0;
-    $completedattempts = 0;
-    $inprogressattempts = 0;
-    $extraattempts = 0;
+        $totalattempts = 0;
+        $completedattempts = 0;
+        $inprogressattempts = 0;
+        $extraattempts = 0;
 
-    if ($DB->get_manager()->table_exists('knowledgecheck_attempts')) {
-        $totalattempts = (int)$DB->count_records('knowledgecheck_attempts', [
+        if ($DB->get_manager()->table_exists('knowledgecheck_attempts')) {
+            $totalattempts = (int)$DB->count_records('knowledgecheck_attempts', [
             'knowledgecheckid' => $knowledgecheckid,
             'userid' => $userid,
-        ]);
+            ]);
 
-        $completedattempts = (int)$DB->count_records('knowledgecheck_attempts', [
-            'knowledgecheckid' => $knowledgecheckid,
-            'userid' => $userid,
-            'status' => 1,
-        ]);
+            $completedattempts = (int)$DB->count_records('knowledgecheck_attempts', [
+                'knowledgecheckid' => $knowledgecheckid,
+                'userid' => $userid,
+                'status' => 1,
+            ]);
 
-        $inprogressattempts = (int)$DB->count_records('knowledgecheck_attempts', [
-            'knowledgecheckid' => $knowledgecheckid,
-            'userid' => $userid,
-            'status' => 0,
-        ]);
-    }
-
-    if ($DB->get_manager()->table_exists('knowledgecheck_overrides')) {
-        $override = $DB->get_record('knowledgecheck_overrides', [
-            'knowledgecheckid' => $knowledgecheckid,
-            'userid' => $userid,
-        ]);
-
-        if ($override && isset($override->extraattempts)) {
-            $extraattempts = (int)$override->extraattempts;
+            $inprogressattempts = (int)$DB->count_records('knowledgecheck_attempts', [
+                'knowledgecheckid' => $knowledgecheckid,
+                'userid' => $userid,
+                'status' => 0,
+            ]);
         }
-    }
 
-    return [
+        if ($DB->get_manager()->table_exists('knowledgecheck_overrides')) {
+            $override = $DB->get_record('knowledgecheck_overrides', [
+            'knowledgecheckid' => $knowledgecheckid,
+            'userid' => $userid,
+            ]);
+
+            if ($override && isset($override->extraattempts)) {
+                $extraattempts = (int)$override->extraattempts;
+            }
+        }
+
+        return [
         'totalattempts' => $totalattempts,
         'completedattempts' => $completedattempts,
         'inprogressattempts' => $inprogressattempts,
         'extraattempts' => $extraattempts,
-    ];
-}
+        ];
+    }
 
     /**
      * Decode attempt answers JSON.
@@ -504,48 +513,59 @@ private static function get_attempt_summary(int $knowledgecheckid, int $userid):
         return $timeline;
     }
 
+    /**
+     * Pdf html.
+     *
+     * @param \stdClass $user
+     * @param \stdClass $course
+     * @param \stdClass $knowledgecheck
+     * @param array $attemptblocks
+     * @param array $timeline
+     * @param array $attemptsummary
+     * @return string
+     */
     private static function pdf_html(
-    \stdClass $user,
-    \stdClass $course,
-    \stdClass $knowledgecheck,
-    array $attemptblocks,
-    array $timeline,
-    array $attemptsummary
-): string {
-    $baseattempts = isset($knowledgecheck->maxattempts) ? (int)$knowledgecheck->maxattempts : 0;
-    $extraattempts = $attemptsummary['extraattempts'] ?? 0;
-    $totalusedattempts = $attemptsummary['totalattempts'] ?? 0;
-    $completedattempts = $attemptsummary['completedattempts'] ?? 0;
-    $inprogressattempts = $attemptsummary['inprogressattempts'] ?? 0;
+        \stdClass $user,
+        \stdClass $course,
+        \stdClass $knowledgecheck,
+        array $attemptblocks,
+        array $timeline,
+        array $attemptsummary
+    ): string {
+        $baseattempts = isset($knowledgecheck->maxattempts) ? (int)$knowledgecheck->maxattempts : 0;
+        $extraattempts = $attemptsummary['extraattempts'] ?? 0;
+        $totalusedattempts = $attemptsummary['totalattempts'] ?? 0;
+        $completedattempts = $attemptsummary['completedattempts'] ?? 0;
+        $inprogressattempts = $attemptsummary['inprogressattempts'] ?? 0;
 
-    $allowedattemptsdisplay = $baseattempts === 0
+        $allowedattemptsdisplay = $baseattempts === 0
         ? 'Unlimited'
         : (string)($baseattempts + $extraattempts);
 
-    $latestscore = '-';
-    if (!empty($attemptblocks)) {
-        $lastblock = end($attemptblocks);
-        $latestscore = $lastblock['score']['awarded'] . ' / ' . $lastblock['score']['total'];
-        reset($attemptblocks);
-    }
-
-    $attemptshtml = '';
-    $attemptnumber = 1;
-
-    foreach ($attemptblocks as $block) {
-        $attempt = $block['attempt'];
-        $questions = $block['questions'];
-        $score = $block['score'];
-
-        $started = !empty($attempt->timestarted) ? userdate((int)$attempt->timestarted) : '-';
-        $finished = !empty($attempt->timeended) ? userdate((int)$attempt->timeended) : '-';
-
-        $timetaken = '-';
-        if (!empty($attempt->timestarted) && !empty($attempt->timeended)) {
-            $timetaken = format_time((int)$attempt->timeended - (int)$attempt->timestarted);
+        $latestscore = '-';
+        if (!empty($attemptblocks)) {
+            $lastblock = end($attemptblocks);
+            $latestscore = $lastblock['score']['awarded'] . ' / ' . $lastblock['score']['total'];
+            reset($attemptblocks);
         }
 
-        $attemptshtml .= '
+        $attemptshtml = '';
+        $attemptnumber = 1;
+
+        foreach ($attemptblocks as $block) {
+            $attempt = $block['attempt'];
+            $questions = $block['questions'];
+            $score = $block['score'];
+
+            $started = !empty($attempt->timestarted) ? userdate((int)$attempt->timestarted) : '-';
+            $finished = !empty($attempt->timeended) ? userdate((int)$attempt->timeended) : '-';
+
+            $timetaken = '-';
+            if (!empty($attempt->timestarted) && !empty($attempt->timeended)) {
+                $timetaken = format_time((int)$attempt->timeended - (int)$attempt->timestarted);
+            }
+
+            $attemptshtml .= '
             <h2>Attempt ' . $attemptnumber . '</h2>
             <table border="1" cellpadding="5">
                 <tr><th width="30%">Attempt Record ID</th><td width="70%">' . s($attempt->id) . '</td></tr>
@@ -560,10 +580,10 @@ private static function get_attempt_summary(int $knowledgecheckid, int $userid):
             ' . self::questions_html($questions) . '
         ';
 
-        $attemptnumber++;
-    }
+            $attemptnumber++;
+        }
 
-  return '
+        return '
     <h2>Knowledge Check Evidence Summary</h2>
     <table border="1" cellpadding="5">
             <tr><th width="30%">Student Full Name</th><td width="70%">' . s(fullname($user)) . '</td></tr>
@@ -591,7 +611,13 @@ private static function get_attempt_summary(int $knowledgecheckid, int $userid):
 
         <p><em>Generated by Moodle local_student_export.</em></p>
     ';
-}
+    }
+    /**
+     * Calculate score.
+     *
+     * @param array $questions
+     * @return array
+     */
     private static function calculate_score(array $questions): array {
         $awarded = 0;
         $total = count($questions);

@@ -16,13 +16,11 @@
 
 namespace local_student_export\local;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Shared PDF layout helper.
  * @package    local_student_export
  * @copyright  2026 LMS-Labs
- * @license    http://www.gnu.org/licenses/gpl-3.0.html GNU GPL v3 or later
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class pdf_layout {
     /**
@@ -34,7 +32,7 @@ class pdf_layout {
     public static function activity_record_header_html(array $data): string {
         global $CFG, $SITE;
 
-     $logo = $CFG->dirroot . '/local/student_export/pix/logo.png';
+        $logo = $CFG->dirroot . '/local/student_export/pix/logo.png';
         $logohtml = '';
         $centerlogohtml = '';
 

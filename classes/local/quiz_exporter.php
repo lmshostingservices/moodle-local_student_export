@@ -32,53 +32,62 @@ require_once(__DIR__ . '/pdf_layout.php');
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class quiz_exporter {
+    /**
+     * Generate file.
+     *
+     * @param \stdClass $user
+     * @param \stdClass $course
+     * @param \stdClass $cm
+     * @param \context_module $modulecontext
+     * @return string
+     */
     public static function generate_file(
-    \stdClass $user,
-    \stdClass $course,
-    \stdClass $cm,
-    \context_module $modulecontext
-): string {
-    global $DB, $SITE;
+        \stdClass $user,
+        \stdClass $course,
+        \stdClass $cm,
+        \context_module $modulecontext
+    ): string {
+        global $DB, $SITE;
 
-    $quiz = $DB->get_record('quiz', [
+        $quiz = $DB->get_record('quiz', [
         'id' => $cm->instance,
         'course' => $course->id,
-    ], '*', MUST_EXIST);
+        ], '*', MUST_EXIST);
 
-    $attempt = $DB->get_record_sql(
-        "SELECT qa.*
+        $attempt = $DB->get_record_sql(
+            "SELECT qa.*
            FROM {quiz_attempts} qa
           WHERE qa.quiz = :quizid
             AND qa.userid = :userid
             AND qa.state = :state
        ORDER BY qa.preview ASC, qa.timefinish DESC, qa.attempt DESC",
-        [
+            [
             'quizid' => $quiz->id,
             'userid' => $user->id,
             'state' => 'finished',
-        ],
-        IGNORE_MULTIPLE
-    );
-
-    if (!$attempt) {
-        throw new \moodle_exception(
-            'errorexportfailed',
-            'local_student_export',
-            '',
-            null,
-            'No finished quiz attempt found for this student.'
+            ],
+            IGNORE_MULTIPLE
         );
-    }
 
-    $quizgrade = $DB->get_record('quiz_grades', [
+        if (!$attempt) {
+            throw new \moodle_exception(
+                'errorexportfailed',
+                'local_student_export',
+                '',
+                null,
+                'No finished quiz attempt found for this student.'
+            );
+        }
+
+        $quizgrade = $DB->get_record('quiz_grades', [
         'quiz' => $quiz->id,
         'userid' => $user->id,
-    ]);
+        ]);
 
-    $questions = self::get_question_evidence((int)$attempt->uniqueid);
-    $timeline = self::get_activity_timeline($user->id, $course->id, $cm->id, 'mod_quiz');
+        $questions = self::get_question_evidence((int)$attempt->uniqueid);
+        $timeline = self::get_activity_timeline($user->id, $course->id, $cm->id, 'mod_quiz');
 
-    $headerdata = [
+        $headerdata = [
         'student' => fullname($user),
         'school' => $course->fullname,
         'intake' => $course->shortname,
@@ -92,43 +101,43 @@ class quiz_exporter {
         'assessed' => !empty($attempt->timefinish) ? userdate((int)$attempt->timefinish) : '-',
         'assessedby' => 'Auto-marked',
         'informationtitle' => $quiz->name,
-    ];
+        ];
 
-    $pdf = new \pdf('P', 'mm', 'A4', true, 'UTF-8', false);
-    $pdf->SetCreator('Moodle local_student_export');
-    $pdf->SetAuthor('Moodle');
-    $pdf->SetTitle('Quiz Assessment Evidence');
-    $pdf->SetSubject('Assessment evidence');
-    $pdf->SetMargins(15, 15, 15);
-    $pdf->AddPage();
+        $pdf = new \pdf('P', 'mm', 'A4', true, 'UTF-8', false);
+        $pdf->SetCreator('Moodle local_student_export');
+        $pdf->SetAuthor('Moodle');
+        $pdf->SetTitle('Quiz Assessment Evidence');
+        $pdf->SetSubject('Assessment evidence');
+        $pdf->SetMargins(15, 15, 15);
+        $pdf->AddPage();
 
-    $html = pdf_layout::activity_record_header_html($headerdata) .
+        $html = pdf_layout::activity_record_header_html($headerdata) .
         self::pdf_html($user, $course, $quiz, $attempt, $quizgrade, $questions, $timeline);
 
-    $pdf->writeHTML($html, true, false, true, false, '');
+        $pdf->writeHTML($html, true, false, true, false, '');
 
-    $safeuser = clean_param(fullname($user), PARAM_FILE);
-    $safeactivity = clean_param($quiz->name, PARAM_FILE);
-    $filename = $safeuser . '-' . $safeactivity . '-quiz-evidence.pdf';
+        $safeuser = clean_param(fullname($user), PARAM_FILE);
+        $safeactivity = clean_param($quiz->name, PARAM_FILE);
+        $filename = $safeuser . '-' . $safeactivity . '-quiz-evidence.pdf';
 
-    $tempdir = make_request_directory();
-    $pdfpath = $tempdir . '/' . $filename;
+        $tempdir = make_request_directory();
+        $pdfpath = $tempdir . '/' . $filename;
 
-    $pdf->Output($pdfpath, 'F');
-    clearstatcache(true, $pdfpath);
+        $pdf->Output($pdfpath, 'F');
+        clearstatcache(true, $pdfpath);
 
-    if (!file_exists($pdfpath) || filesize($pdfpath) <= 0) {
-        throw new \moodle_exception(
-            'errorexportfailed',
-            'local_student_export',
-            '',
-            null,
-            'Quiz PDF file was created empty.'
-        );
+        if (!file_exists($pdfpath) || filesize($pdfpath) <= 0) {
+            throw new \moodle_exception(
+                'errorexportfailed',
+                'local_student_export',
+                '',
+                null,
+                'Quiz PDF file was created empty.'
+            );
+        }
+
+        return $pdfpath;
     }
-
-    return $pdfpath;
-}
 
     /**
      * Download quiz evidence PDF.
@@ -145,12 +154,12 @@ class quiz_exporter {
         \context_module $modulecontext,
         string $mode = 'download'
     ): void {
-       $filepath = self::generate_file($user, $course, $cm, $modulecontext);
+        $filepath = self::generate_file($user, $course, $cm, $modulecontext);
 
         $filename = basename($filepath);
         $forcedownload = ($mode !== 'view');
         send_file($filepath, $filename, 0, 0, false, $forcedownload, 'application/pdf');
-        }
+    }
 
     /**
      * Get granular question evidence.
@@ -159,7 +168,7 @@ class quiz_exporter {
      * @return array
      */
     private static function get_question_evidence(int $questionusageid): array {
-       global $DB, $SITE;
+        global $DB, $SITE;
         $sql = "SELECT qa.id AS questionattemptid,
                        qa.slot,
                        qa.maxmark,
@@ -365,7 +374,7 @@ class quiz_exporter {
             $timetaken = format_time((int)$attempt->timefinish - (int)$attempt->timestart);
         }
 
-       return '
+        return '
         <h2>Quiz Evidence Summary</h2>
         <table border="1" cellpadding="5">
                 <tr><th width="30%">Student Full Name</th><td width="70%">' . s(fullname($user)) . '</td></tr>

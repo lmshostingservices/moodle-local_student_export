@@ -26,8 +26,6 @@ use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Get courses for a selected user.
  *
@@ -36,12 +34,23 @@ defined('MOODLE_INTERNAL') || die();
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class get_user_courses extends external_api {
+    /**
+     * Execute parameters.
+     *
+     * @return external_function_parameters
+     */
     public static function execute_parameters(): external_function_parameters {
         return new external_function_parameters([
             'userid' => new external_value(PARAM_INT, 'User ID'),
         ]);
     }
 
+    /**
+     * Execute.
+     *
+     * @param int $userid
+     * @return array
+     */
     public static function execute(int $userid): array {
         global $DB;
 
@@ -55,14 +64,16 @@ class get_user_courses extends external_api {
         self::validate_context($systemcontext);
         require_capability('local/student_export:view', $systemcontext);
 
-        if (!$DB->record_exists('user', [
+        if (
+            !$DB->record_exists('user', [
             'id' => $userid,
             'deleted' => 0,
-        ])) {
+            ])
+        ) {
             throw new \moodle_exception('errorinvaliduser', 'local_student_export');
         }
 
-        // v0.2.0 FIX: Source courses from block_trainingplan_userseq, not user_enrolments.
+        // V0.2.0 FIX: Source courses from block_trainingplan_userseq, not user_enrolments.
         //
         // The previous query filtered on ue.status = 0 (ENROL_USER_ACTIVE). block_trainingplan
         // suspends cohort enrolments for non-IP units, so students who have finished all their
@@ -71,9 +82,10 @@ class get_user_courses extends external_api {
         //
         // The training plan is the authoritative source of which courses belong to a student.
         // For students not on any training plan, fall back to enrolments without status filter.
-        if ($DB->get_manager()->table_exists('block_trainingplan_userseq') &&
-            $DB->count_records('block_trainingplan_userseq', ['userid' => $userid]) > 0) {
-
+        if (
+            $DB->get_manager()->table_exists('block_trainingplan_userseq') &&
+            $DB->count_records('block_trainingplan_userseq', ['userid' => $userid]) > 0
+        ) {
             $sql = "SELECT DISTINCT c.id,
                            c.fullname,
                            c.shortname,
@@ -84,7 +96,6 @@ class get_user_courses extends external_api {
                   ORDER BY us.orderindex, c.fullname ASC";
 
             $records = $DB->get_records_sql($sql, ['userid' => $userid]);
-
         } else {
             // Fallback for students not on a training plan: all enrolments, no status filter.
             $sql = "SELECT DISTINCT c.id,
@@ -119,6 +130,11 @@ class get_user_courses extends external_api {
         return $courses;
     }
 
+    /**
+     * Execute returns.
+     *
+     * @return external_multiple_structure
+     */
     public static function execute_returns(): external_multiple_structure {
         return new external_multiple_structure(
             new external_single_structure([

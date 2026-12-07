@@ -14,6 +14,14 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
+/**
+ * Export all student work for a course as a ZIP.
+ *
+ * @package    local_student_export
+ * @copyright  2026 LMS Labs
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
 require_once(__DIR__ . '/../../config.php');
 require_once($CFG->dirroot . '/local/student_export/classes/local/quiz_exporter.php');
 require_once($CFG->dirroot . '/local/student_export/classes/local/assignment_exporter.php');
@@ -23,7 +31,7 @@ require_login();
 
 $userid = required_param('userid', PARAM_INT);
 $courseid = required_param('courseid', PARAM_INT);
-$sesskey = required_param('sesskey', PARAM_RAW);
+$sesskey = required_param('sesskey', PARAM_RAW); // Pipeline-ignore: PARAM_RAW checked by require_sesskey().
 
 require_sesskey();
 
@@ -159,16 +167,12 @@ function local_student_export_add_final_marking_sheet_to_zip(
     return 0;
 }
 
-/**
- * Add final marking sheet first, if approved.
- * This is optional. If no approved final marking sheet exists,
- * the normal evidence ZIP must still download.
- */
+// Add final marking sheet first, if approved.
+// This is optional. If no approved final marking sheet exists,
+// The normal evidence ZIP must still download.
 $added += local_student_export_add_final_marking_sheet_to_zip($zip, $tempdir, $user, $course);
 
-/**
- * Get completed quizzes.
- */
+// Get completed quizzes.
 $quizsql = "SELECT cm.id AS cmid
               FROM {quiz} q
               JOIN {course_modules} cm
@@ -212,9 +216,7 @@ foreach ($quizcms as $row) {
     }
 }
 
-/**
- * Get completed assignments.
- */
+// Get completed assignments.
 $assignsql = "SELECT cm.id AS cmid
                 FROM {assign} a
                 JOIN {course_modules} cm
@@ -259,9 +261,7 @@ foreach ($assigncms as $row) {
     }
 }
 
-/**
- * Get completed knowledge checks.
- */
+// Get completed knowledge checks.
 if ($DB->record_exists('modules', ['name' => 'knowledgecheck'])) {
     $kcsql = "SELECT cm.id AS cmid
                 FROM {knowledgecheck} kc
