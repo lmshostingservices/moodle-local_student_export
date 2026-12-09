@@ -20,7 +20,7 @@
  * Main interface for local_student_export.
  *
  * @package    local_student_export
- * @copyright  2026 LMS Labs (LMS Hosting Services)
+ * @copyright  2026 Your Organisation
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -38,6 +38,7 @@ $PAGE->set_title(get_string('pluginname', 'local_student_export'));
 $PAGE->set_heading(get_string('pageheading', 'local_student_export'));
 
 $PAGE->requires->js_call_amd('local_student_export/app', 'init');
+$PAGE->requires->css('/local/student_export/styles/dashboard.css');
 
 echo $OUTPUT->header();
 
