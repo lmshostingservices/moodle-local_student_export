@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3 - 2026-12-09
+
+### Changed
+- File headers name LMS Labs instead of a placeholder. No change to how it works.
+
 ## 0.2.2 - 2026-12-07
 
 ### Changed

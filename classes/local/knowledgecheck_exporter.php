@@ -29,7 +29,7 @@ require_once(__DIR__ . '/pdf_layout.php');
  * Knowledge check evidence PDF exporter.
  *
  * @package    local_student_export
- * @copyright  2026 Your Organisation
+ * @copyright  2026 LMS Labs (LMS Hosting Services)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class knowledgecheck_exporter {

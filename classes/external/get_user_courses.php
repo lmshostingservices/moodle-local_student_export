@@ -30,7 +30,7 @@ use core_external\external_value;
  * Get courses for a selected user.
  *
  * @package    local_student_export
- * @copyright  2026 Your Organisation
+ * @copyright  2026 LMS Labs (LMS Hosting Services)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class get_user_courses extends external_api {
