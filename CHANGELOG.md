@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3 - 2026-12-09
+
+### Changed
+- The page styles now load from the plugin's standard styles.css (all rules stay scoped to the Student evidence export page). File headers name LMS Labs instead of a placeholder. No change to how it works.
+
 ## 0.2.2 - 2026-12-07
 
 ### Changed

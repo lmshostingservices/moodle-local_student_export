@@ -29,7 +29,7 @@ use core_external\external_value;
  * Get completed activities for a selected user, course, and evidence category.
  *
  * @package    local_student_export
- * @copyright  2026 Your Organisation
+ * @copyright  2026 LMS Labs (LMS Hosting Services)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class get_completed_activities extends external_api {

@@ -20,7 +20,7 @@
  * Admin settings for local_student_export.
  *
  * @package    local_student_export
- * @copyright  2026 Your Organisation
+ * @copyright  2026 LMS Labs (LMS Hosting Services)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 

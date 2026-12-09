@@ -18,15 +18,15 @@
  * Version metadata for local_student_export.
  *
  * @package    local_student_export
- * @copyright  2026 Your Organisation
+ * @copyright  2026 LMS Labs (LMS Hosting Services)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_student_export';
-$plugin->version   = 2026120700;
+$plugin->version   = 2026120900;
 $plugin->requires  = 2023042400; // Moodle 4.2.0.
 $plugin->supported = [402, 503];
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '0.2.2';
+$plugin->release   = '0.2.3';
