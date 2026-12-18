@@ -14,8 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-// This file is part of Moodle - http://moodle.org/.
-
 namespace local_student_export\external;
 
 use context_system;
@@ -24,6 +22,8 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_student_export\local\assignment_submission;
+use local_student_export\local\pdf_layout;
 
 /**
  * Get completed activities for a selected user, course, and evidence category.
@@ -150,7 +150,7 @@ class get_completed_activities extends external_api {
                 'type' => 'quiz',
                 'completedtime' => (int)$record->completedtime,
                 'completedtimestr' => userdate((int)$record->completedtime),
-                'status' => 'Completed',
+                'status' => get_string('completed', 'local_student_export'),
                 'grade' => $grade ?? '',
                 'attemptcount' => (int)$record->attemptcount,
             ];
@@ -160,69 +160,49 @@ class get_completed_activities extends external_api {
     }
 
     /**
-     * Get submitted assignments.
+     * Get submitted assignments, including team submissions the student belongs to.
      *
      * @param int $userid
      * @param int $courseid
      * @return array
      */
     private static function get_completed_assignments(int $userid, int $courseid): array {
-        global $DB;
-
-        $sql = "SELECT cm.id AS cmid,
-                       a.id AS instanceid,
-                       a.name,
-                       s.timemodified AS completedtime,
-                       s.status,
-                       g.grade
-                  FROM {assign} a
-                  JOIN {course_modules} cm
-                    ON cm.instance = a.id
-                  JOIN {modules} m
-                    ON m.id = cm.module
-                   AND m.name = :modname
-                  JOIN {assign_submission} s
-                    ON s.assignment = a.id
-                   AND s.userid = :userid
-                   AND s.latest = 1
-                   AND s.status = :submitted
-             LEFT JOIN {assign_grades} g
-                    ON g.assignment = a.id
-                   AND g.userid = s.userid
-                   AND g.attemptnumber = s.attemptnumber
-                 WHERE a.course = :courseid
-                   AND cm.course = a.course
-                   AND cm.visible = 1
-              ORDER BY a.name ASC";
-
-        $records = $DB->get_records_sql($sql, [
-            'modname' => 'assign',
-            'userid' => $userid,
-            'submitted' => 'submitted',
-            'courseid' => $courseid,
-        ]);
-
+        $course = get_course($courseid);
+        $modinfo = get_fast_modinfo($course, -1);
         $activities = [];
 
-        foreach ($records as $record) {
-            $grade = '';
+        foreach ($modinfo->get_instances_of('assign') as $cm) {
+            if (!$cm->visible || !empty($cm->deletioninprogress)) {
+                continue;
+            }
 
-            if ($record->grade !== null && (float)$record->grade >= 0) {
-                $grade = round((float)$record->grade, 2);
+            $assign = assignment_submission::get_assign($cm, $course);
+            $submission = assignment_submission::get_submission($assign, $userid);
+
+            if (!assignment_submission::is_submitted($submission)) {
+                continue;
+            }
+
+            $grade = '';
+            $graderecord = assignment_submission::get_grade($assign, $userid, $submission);
+            if ($graderecord && $graderecord->grade !== null && (float)$graderecord->grade >= 0) {
+                $grade = (string)round((float)$graderecord->grade, 2);
             }
 
             $activities[] = [
-                'cmid' => (int)$record->cmid,
-                'instanceid' => (int)$record->instanceid,
-                'name' => $record->name,
+                'cmid' => (int)$cm->id,
+                'instanceid' => (int)$cm->instance,
+                'name' => format_string($cm->name, true, ['context' => $cm->context]),
                 'type' => 'assign',
-                'completedtime' => (int)$record->completedtime,
-                'completedtimestr' => userdate((int)$record->completedtime),
-                'status' => ucfirst($record->status),
+                'completedtime' => (int)$submission->timemodified,
+                'completedtimestr' => userdate((int)$submission->timemodified),
+                'status' => pdf_layout::submission_status((string)$submission->status),
                 'grade' => $grade,
-                'attemptcount' => 1,
+                'attemptcount' => (int)$submission->attemptnumber + 1,
             ];
         }
+
+        usort($activities, fn(array $a, array $b) => strcmp($a['name'], $b['name']));
 
         return $activities;
     }
@@ -296,7 +276,7 @@ class get_completed_activities extends external_api {
             'type' => 'knowledgecheck',
             'completedtime' => (int)$record->completedtime,
             'completedtimestr' => userdate((int)$record->completedtime),
-            'status' => 'Completed',
+            'status' => get_string('completed', 'local_student_export'),
             'grade' => '',
             'attemptcount' => (int)$record->attemptcount,
             ];

@@ -14,8 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-// This file is part of Moodle - http://moodle.org/.
-
 /**
  * Evidence export endpoint for local_student_export.
  *
@@ -46,10 +44,23 @@ require_sesskey();
 $systemcontext = context_system::instance();
 require_capability('local/student_export:view', $systemcontext);
 
+if (!in_array($type, ['assign', 'quiz', 'knowledgecheck'], true)) {
+    throw new moodle_exception('errorinvalidactivity', 'local_student_export');
+}
+
 $user = $DB->get_record('user', ['id' => $userid, 'deleted' => 0], '*', MUST_EXIST);
 $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
 $cm = get_coursemodule_from_id($type, $cmid, $courseid, false, MUST_EXIST);
 $modulecontext = context_module::instance($cm->id);
+
+$PAGE->set_context($modulecontext);
+$PAGE->set_url(new moodle_url('/local/student_export/export.php', [
+    'userid' => $userid,
+    'courseid' => $courseid,
+    'cmid' => $cmid,
+    'type' => $type,
+    'mode' => $mode,
+]));
 
 switch ($type) {
     case 'assign':
@@ -65,11 +76,5 @@ switch ($type) {
         break;
 
     default:
-        throw new moodle_exception(
-            'errorexportfailed',
-            'local_student_export',
-            '',
-            null,
-            'Unsupported export type: ' . s($type)
-        );
+        throw new moodle_exception('errorinvalidactivity', 'local_student_export');
 }

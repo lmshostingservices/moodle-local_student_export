@@ -1,0 +1,66 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_student_export/course_results
+
+    Courses of the selected student.
+
+    Data attributes required for JS:
+    * data-action="select-course"
+
+    Context variables required for this template:
+    * flownav - Context for local_student_export/flow_nav.
+    * studentname - Selected student.
+    * userid - Selected student id.
+    * hascourses - Whether the student has courses.
+    * courses - Courses, each with id, fullname and shortname.
+
+    Example context (json):
+    {
+        "flownav": {"step": "courses", "showactions": true, "crumbs": [{"label": "Courses", "active": true, "available": true, "separator": false}]},
+        "studentname": "Sam Student",
+        "userid": 3,
+        "hascourses": true,
+        "courses": [{"id": 2, "fullname": "Safety induction", "shortname": "SAFE1"}]
+    }
+}}
+{{#flownav}}{{> local_student_export/flow_nav }}{{/flownav}}
+{{^hascourses}}
+    <div class="alert alert-warning mb-0">
+        {{#str}} selectedstudent, local_student_export {{/str}} <strong>{{studentname}}</strong><br>
+        {{#str}} nocourses, local_student_export {{/str}}
+    </div>
+{{/hascourses}}
+{{#hascourses}}
+    <div class="mb-3">
+        <div class="alert alert-success">
+            {{#str}} selectedstudent, local_student_export {{/str}} <strong>{{studentname}}</strong>
+        </div>
+        <h3 class="h5">{{#str}} step2title, local_student_export {{/str}}</h3>
+        <p class="text-muted">{{#str}} step2description, local_student_export {{/str}}</p>
+    </div>
+    <div class="list-group">
+        {{#courses}}
+            <button type="button" class="list-group-item list-group-item-action"
+                data-action="select-course" data-user-id="{{userid}}" data-student-name="{{studentname}}"
+                data-course-id="{{id}}" data-course-name="{{fullname}}">
+                <span class="lse-item-main"><strong>{{fullname}}</strong></span>
+                <span class="lse-item-meta text-muted">{{shortname}}</span>
+            </button>
+        {{/courses}}
+    </div>
+{{/hascourses}}

@@ -1,26 +1,42 @@
 {{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
     @template local_student_export/user_selector
 
     Student search and selection panel.
 
+    Data attributes required for JS:
+    * data-action="student-search"
+    * data-region="student-search-results"
+
     Context variables required for this template:
-    * title - Panel title.
-    * description - Help text.
+    * none
 
     Example context (json):
     {
-        "title": "Select a student",
-        "description": "Search by name, email or username."
     }
 }}
-
 <div data-region="student-selector">
-    <h3 class="h5">{{title}}</h3>
-    <p class="text-muted">{{description}}</p>
+    <h3 class="h5">{{#str}} step1title, local_student_export {{/str}}</h3>
+    <p class="text-muted">{{#str}} step1description, local_student_export {{/str}}</p>
 
     <div class="form-group">
         <label for="local-student-export-user-search">
-            Filter students
+            {{#str}} filterstudents, local_student_export {{/str}}
         </label>
 
         <input
@@ -28,18 +44,12 @@
             type="search"
             class="form-control"
             data-action="student-search"
-            placeholder="Search by name, email, or username"
+            placeholder="{{#str}} searchplaceholder, local_student_export {{/str}}"
             autocomplete="off"
         >
     </div>
 
-    <div
-        class="mt-3"
-        data-region="student-search-results"
-        aria-live="polite"
-    >
-        <div class="text-muted">
-            Loading students...
-        </div>
+    <div class="mt-3" data-region="student-search-results" aria-live="polite">
+        {{> local_student_export/loading }}
     </div>
 </div>

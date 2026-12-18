@@ -14,15 +14,12 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-// This file is part of Moodle - http://moodle.org/.
-
 namespace local_student_export\local;
 
 defined('MOODLE_INTERNAL') || die();
 
 require_once($CFG->libdir . '/filelib.php');
 require_once($CFG->libdir . '/pdflib.php');
-require_once(__DIR__ . '/pdf_layout.php');
 
 /**
  * Quiz evidence PDF exporter.
@@ -70,13 +67,7 @@ class quiz_exporter {
         );
 
         if (!$attempt) {
-            throw new \moodle_exception(
-                'errorexportfailed',
-                'local_student_export',
-                '',
-                null,
-                'No finished quiz attempt found for this student.'
-            );
+            throw new \moodle_exception('errornoattempt', 'local_student_export');
         }
 
         $quizgrade = $DB->get_record('quiz_grades', [
@@ -85,36 +76,36 @@ class quiz_exporter {
         ]);
 
         $questions = self::get_question_evidence((int)$attempt->uniqueid);
-        $timeline = self::get_activity_timeline($user->id, $course->id, $cm->id, 'mod_quiz');
+        $timeline = activity_timeline::get((int)$user->id, (int)$course->id, (int)$cm->id, 'mod_quiz');
 
         $headerdata = [
         'student' => fullname($user),
-        'school' => $course->fullname,
+        'school' => format_string($course->fullname),
         'intake' => $course->shortname,
-        'activity' => $quiz->name,
+        'activity' => format_string($quiz->name, true, ['context' => $modulecontext]),
         'revision' => '1',
         'attemptnumber' => !empty($attempt->attempt) ? (string)$attempt->attempt : '1',
-        'status' => 'Completed',
+        'status' => get_string('completed', 'local_student_export'),
         'organisation' => format_string($SITE->fullname),
         'commenced' => !empty($attempt->timestart) ? userdate((int)$attempt->timestart) : '-',
         'submitted' => !empty($attempt->timefinish) ? userdate((int)$attempt->timefinish) : '-',
         'assessed' => !empty($attempt->timefinish) ? userdate((int)$attempt->timefinish) : '-',
-        'assessedby' => 'Auto-marked',
-        'informationtitle' => $quiz->name,
+        'assessedby' => get_string('automarked', 'local_student_export'),
+        'informationtitle' => format_string($quiz->name, true, ['context' => $modulecontext]),
         ];
 
         $pdf = new \pdf('P', 'mm', 'A4', true, 'UTF-8', false);
         $pdf->SetCreator('Moodle local_student_export');
         $pdf->SetAuthor('Moodle');
-        $pdf->SetTitle('Quiz Assessment Evidence');
-        $pdf->SetSubject('Assessment evidence');
+        $pdf->SetTitle(get_string('pdfquiztitle', 'local_student_export'));
+        $pdf->SetSubject(get_string('pdfsubject', 'local_student_export'));
         $pdf->SetMargins(15, 15, 15);
         $pdf->AddPage();
 
         $html = pdf_layout::activity_record_header_html($headerdata) .
         self::pdf_html($user, $course, $quiz, $attempt, $quizgrade, $questions, $timeline);
 
-        $pdf->writeHTML($html, true, false, true, false, '');
+        pdf_html::write($pdf, $html);
 
         $safeuser = clean_param(fullname($user), PARAM_FILE);
         $safeactivity = clean_param($quiz->name, PARAM_FILE);
@@ -169,7 +160,7 @@ class quiz_exporter {
      * @return array
      */
     private static function get_question_evidence(int $questionusageid): array {
-        global $DB, $SITE;
+        global $DB;
         $sql = "SELECT qa.id AS questionattemptid,
                        qa.slot,
                        qa.maxmark,
@@ -236,7 +227,7 @@ class quiz_exporter {
      * @return array
      */
     private static function get_feedback_map(array $questionattemptids): array {
-        global $DB, $SITE;
+        global $DB;
 
         if (empty($questionattemptids)) {
             return [];
@@ -281,64 +272,6 @@ class quiz_exporter {
     }
 
     /**
-     * Get timeline logs.
-     *
-     * @param int $userid
-     * @param int $courseid
-     * @param int $cmid
-     * @param string $component
-     * @return array
-     */
-    private static function get_activity_timeline(
-        int $userid,
-        int $courseid,
-        int $cmid,
-        string $component
-    ): array {
-        global $DB, $SITE;
-
-        if (!$DB->get_manager()->table_exists('logstore_standard_log')) {
-            return [];
-        }
-
-        $records = $DB->get_records_sql(
-            "SELECT id,
-                    timecreated,
-                    eventname,
-                    action,
-                    target,
-                    crud
-               FROM {logstore_standard_log}
-              WHERE userid = :userid
-                AND courseid = :courseid
-                AND contextlevel = :contextmodule
-                AND contextinstanceid = :cmid
-                AND component = :component
-           ORDER BY timecreated ASC, id ASC",
-            [
-                'userid' => $userid,
-                'courseid' => $courseid,
-                'contextmodule' => CONTEXT_MODULE,
-                'cmid' => $cmid,
-                'component' => $component,
-            ]
-        );
-
-        $timeline = [];
-
-        foreach ($records as $record) {
-            $timeline[] = [
-                'timestr' => userdate((int)$record->timecreated),
-                'eventname' => $record->eventname,
-                'action' => $record->action,
-                'target' => $record->target,
-            ];
-        }
-
-        return $timeline;
-    }
-
-    /**
      * Build PDF HTML.
      *
      * @param \stdClass $user
@@ -364,7 +297,7 @@ class quiz_exporter {
         if ($quizgrade && isset($quizgrade->grade)) {
             $finalgrade = format_float((float)$quizgrade->grade, 2) . ' / ' . format_float((float)$quiz->grade, 2);
         } else if (isset($attempt->sumgrades)) {
-            $finalgrade = format_float((float)$attempt->sumgrades, 2) . ' raw marks';
+            $finalgrade = get_string('rawmarks', 'local_student_export', format_float((float)$attempt->sumgrades, 2));
         }
 
         $started = !empty($attempt->timestart) ? userdate((int)$attempt->timestart) : '-';
@@ -375,32 +308,35 @@ class quiz_exporter {
             $timetaken = format_time((int)$attempt->timefinish - (int)$attempt->timestart);
         }
 
+        $str = fn(string $key) => s(get_string($key, 'local_student_export'));
+        $attempttype = !empty($attempt->preview) ? $str('previewattempt') : $str('studentattempt');
+
         return '
-        <h2>Quiz Evidence Summary</h2>
+        <h2>' . $str('quizsummary') . '</h2>
         <table border="1" cellpadding="5">
-                <tr><th width="30%">Student Full Name</th><td width="70%">' . s(fullname($user)) . '</td></tr>
-                <tr><th>Email</th><td>' . s($user->email) . '</td></tr>
-                <tr><th>Course Name</th><td>' . s($course->fullname) . '</td></tr>
-                <tr><th>Activity Name</th><td>' . s($quiz->name) . '</td></tr>
-                <tr><th>Final Grade</th><td>' . s($finalgrade) . '</td></tr>
+                <tr><th width="30%">' . $str('studentfullname') . '</th><td width="70%">' . s(fullname($user)) . '</td></tr>
+                <tr><th>' . $str('email') . '</th><td>' . s($user->email) . '</td></tr>
+                <tr><th>' . $str('coursename') . '</th><td>' . s(format_string($course->fullname)) . '</td></tr>
+                <tr><th>' . $str('activityname') . '</th><td>' . s($quiz->name) . '</td></tr>
+                <tr><th>' . $str('finalgrade') . '</th><td>' . s($finalgrade) . '</td></tr>
             </table>
 
-            <h2>Attempt Metadata</h2>
+            <h2>' . $str('attemptmetadata') . '</h2>
             <table border="1" cellpadding="5">
-                <tr><th width="30%">Attempt Number</th><td width="70%">' . s($attempt->attempt) . '</td></tr>
-                <tr><th>Attempt Type</th><td>' . (!empty($attempt->preview) ? 'Preview attempt' : 'Student attempt') . '</td></tr>
-                <tr><th>Start Time</th><td>' . s($started) . '</td></tr>
-                <tr><th>End Time</th><td>' . s($finished) . '</td></tr>
-                <tr><th>Time Taken</th><td>' . s($timetaken) . '</td></tr>
+                <tr><th width="30%">' . $str('attemptnumber') . '</th><td width="70%">' . s($attempt->attempt) . '</td></tr>
+                <tr><th>' . $str('attempttype') . '</th><td>' . $attempttype . '</td></tr>
+                <tr><th>' . $str('starttime') . '</th><td>' . s($started) . '</td></tr>
+                <tr><th>' . $str('endtime') . '</th><td>' . s($finished) . '</td></tr>
+                <tr><th>' . $str('timetaken') . '</th><td>' . s($timetaken) . '</td></tr>
             </table>
 
-            <h2>Granular Question and Answer Evidence</h2>
+            <h2>' . $str('questionevidence') . '</h2>
             ' . self::questions_html($questions) . '
 
-            <h2>Timeline</h2>
+            <h2>' . $str('timeline') . '</h2>
             ' . self::timeline_html($timeline) . '
 
-            <p><em>Generated by Moodle local_student_export.</em></p>
+            <p><em>' . $str('pdfgeneratedby') . '</em></p>
         ';
     }
 
@@ -412,20 +348,22 @@ class quiz_exporter {
      */
     private static function questions_html(array $questions): string {
         if (empty($questions)) {
-            return '<p>No question evidence found for this attempt.</p>';
+            return '<p>' . s(get_string('noquestionevidence', 'local_student_export')) . '</p>';
         }
 
+        $str = fn(string $key) => s(get_string($key, 'local_student_export'));
         $html = '';
 
         foreach ($questions as $question) {
             $html .= '
-                <h3>Question ' . s($question['slot']) . '</h3>
+                <h3>' . s(get_string('questionnumber', 'local_student_export', $question['slot'])) . '</h3>
                 <table border="1" cellpadding="5">
-                    <tr><th width="25%">Question Prompt</th><td width="75%">' . self::pdf_text($question['prompt']) . '</td></tr>
-                    <tr><th>Student Response</th><td>' . self::pdf_text($question['response']) . '</td></tr>
-                    <tr><th>Correct Answer</th><td>' . self::pdf_text($question['correctanswer']) . '</td></tr>
-                    <tr><th>Marks Awarded</th><td>' . s($question['marksawarded']) . '</td></tr>
-                    <tr><th>Educator Feedback</th><td>' . self::pdf_text($question['feedback'] ?: '-') . '</td></tr>
+                    <tr><th width="25%">' . $str('questionprompt') . '</th>
+                        <td width="75%">' . self::pdf_text($question['prompt']) . '</td></tr>
+                    <tr><th>' . $str('studentresponse') . '</th><td>' . self::pdf_text($question['response']) . '</td></tr>
+                    <tr><th>' . $str('correctanswer') . '</th><td>' . self::pdf_text($question['correctanswer']) . '</td></tr>
+                    <tr><th>' . $str('marksawarded') . '</th><td>' . s($question['marksawarded']) . '</td></tr>
+                    <tr><th>' . $str('educatorfeedback') . '</th><td>' . self::pdf_text($question['feedback'] ?: '-') . '</td></tr>
                 </table>
                 <br>
             ';
@@ -441,10 +379,11 @@ class quiz_exporter {
      * @return string
      */
     private static function timeline_html(array $timeline): string {
+        $str = fn(string $key) => s(get_string($key, 'local_student_export'));
         $rows = '';
 
         if (empty($timeline)) {
-            $rows = '<tr><td colspan="4">No timeline log records found.</td></tr>';
+            $rows = '<tr><td colspan="4">' . $str('notimeline') . '</td></tr>';
         } else {
             foreach ($timeline as $event) {
                 $rows .= '
@@ -461,10 +400,10 @@ class quiz_exporter {
         return '
             <table border="1" cellpadding="5">
                 <tr>
-                    <th width="25%">Timestamp</th>
-                    <th width="15%">Action</th>
-                    <th width="20%">Target</th>
-                    <th width="40%">Event</th>
+                    <th width="25%">' . $str('timestamp') . '</th>
+                    <th width="15%">' . $str('action') . '</th>
+                    <th width="20%">' . $str('target') . '</th>
+                    <th width="40%">' . $str('event') . '</th>
                 </tr>
                 ' . $rows . '
             </table>

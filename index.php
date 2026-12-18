@@ -14,13 +14,11 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-// This file is part of Moodle - http://moodle.org/.
-
 /**
  * Main interface for local_student_export.
  *
  * @package    local_student_export
- * @copyright  2026 Your Organisation
+ * @copyright  2026 LMS Labs (LMS Hosting Services)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 

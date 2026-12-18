@@ -1,0 +1,71 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_student_export/category_results
+
+    Evidence categories for the selected student and course.
+
+    Data attributes required for JS:
+    * data-action="select-category"
+
+    Context variables required for this template:
+    * flownav - Context for local_student_export/flow_nav.
+    * studentname, coursename - Selection.
+    * userid, courseid - Selection ids.
+    * downloadallurl - Link that downloads all evidence.
+
+    Example context (json):
+    {
+        "flownav": {"step": "categories", "showactions": true, "crumbs": [{"label": "Categories", "active": true, "available": true, "separator": false}]},
+        "studentname": "Sam Student",
+        "coursename": "Safety induction",
+        "userid": 3,
+        "courseid": 2,
+        "downloadallurl": "https://example.com/local/student_export/export_all.php"
+    }
+}}
+{{#flownav}}{{> local_student_export/flow_nav }}{{/flownav}}
+<div class="mb-3">
+    <div class="alert alert-success">
+        {{#str}} selectedstudent, local_student_export {{/str}} <strong>{{studentname}}</strong><br>
+        {{#str}} selectedcourse, local_student_export {{/str}} <strong>{{coursename}}</strong>
+    </div>
+    <h3 class="h5">{{#str}} step3title, local_student_export {{/str}}</h3>
+    <p class="text-muted">{{#str}} step3description, local_student_export {{/str}}</p>
+</div>
+
+<div class="list-group mb-3">
+    <button type="button" class="list-group-item list-group-item-action" data-action="select-category" data-category="quiz"
+        data-user-id="{{userid}}" data-course-id="{{courseid}}" data-student-name="{{studentname}}" data-course-name="{{coursename}}">
+        <strong>{{#str}} quizzes, local_student_export {{/str}}</strong><br>
+        <small class="text-muted">{{#str}} quizzes_desc, local_student_export {{/str}}</small>
+    </button>
+    <button type="button" class="list-group-item list-group-item-action" data-action="select-category" data-category="assign"
+        data-user-id="{{userid}}" data-course-id="{{courseid}}" data-student-name="{{studentname}}" data-course-name="{{coursename}}">
+        <strong>{{#str}} assignments, local_student_export {{/str}}</strong><br>
+        <small class="text-muted">{{#str}} assignments_desc, local_student_export {{/str}}</small>
+    </button>
+    <button type="button" class="list-group-item list-group-item-action" data-action="select-category" data-category="knowledgecheck"
+        data-user-id="{{userid}}" data-course-id="{{courseid}}" data-student-name="{{studentname}}" data-course-name="{{coursename}}">
+        <strong>{{#str}} knowledgechecks, local_student_export {{/str}}</strong><br>
+        <small class="text-muted">{{#str}} knowledgechecks_desc, local_student_export {{/str}}</small>
+    </button>
+</div>
+
+<div class="text-center mt-3">
+    <a class="btn btn-primary px-4" href="{{downloadallurl}}">{{#str}} downloadall, local_student_export {{/str}}</a>
+</div>

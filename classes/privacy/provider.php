@@ -18,8 +18,8 @@
  * Privacy Subsystem implementation for local_student_export.
  *
  * @package    local_student_export
- * @copyright  2026 LMS-Labs
- * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright  2026 LMS Labs (LMS Hosting Services)
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 namespace local_student_export\privacy;

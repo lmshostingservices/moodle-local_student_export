@@ -10,7 +10,7 @@ Student evidence export helps VET and RTO trainers collect compliance evidence. 
 
 ## Requirements
 
-Moodle 4.5 to 5.3.
+Moodle 4.2 to 5.3.
 
 ## Licence
 

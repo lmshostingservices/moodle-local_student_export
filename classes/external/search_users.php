@@ -14,8 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-// This file is part of Moodle - http://moodle.org/.
-
 namespace local_student_export\external;
 
 use context_system;
@@ -29,8 +27,8 @@ use core_external\external_value;
  * Search and paginate users for the Student Evidence Export interface.
  *
  * @package    local_student_export
- * @copyright  2026 LMS-Labs
- * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright  2026 LMS Labs (LMS Hosting Services)
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class search_users extends external_api {
     /**
@@ -108,12 +106,14 @@ class search_users extends external_api {
             $sqlparams
         );
 
+        // All name fields, so fullname() works with any configured name format.
+        $namefields = \core_user\fields::for_name()->get_sql('u', false, '', '', false)->selects;
+
         $records = $DB->get_records_sql(
             "SELECT u.id,
-                    u.firstname,
-                    u.lastname,
                     u.email,
-                    u.username
+                    u.username,
+                    {$namefields}
                FROM {user} u
               WHERE {$where}
            ORDER BY u.lastname ASC,

@@ -18,25 +18,26 @@
  * Export all student work for a course as a ZIP.
  *
  * @package    local_student_export
- * @copyright  2026 LMS Labs
+ * @copyright  2026 LMS Labs (LMS Hosting Services)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 require_once(__DIR__ . '/../../config.php');
-require_once($CFG->dirroot . '/local/student_export/classes/local/quiz_exporter.php');
-require_once($CFG->dirroot . '/local/student_export/classes/local/assignment_exporter.php');
-require_once($CFG->dirroot . '/local/student_export/classes/local/knowledgecheck_exporter.php');
+
+use local_student_export\local\assignment_submission;
 
 require_login();
 
 $userid = required_param('userid', PARAM_INT);
 $courseid = required_param('courseid', PARAM_INT);
-$sesskey = required_param('sesskey', PARAM_RAW); // Pipeline-ignore: PARAM_RAW checked by require_sesskey().
 
 require_sesskey();
 
 $systemcontext = context_system::instance();
 require_capability('local/student_export:view', $systemcontext);
+
+$PAGE->set_context($systemcontext);
+$PAGE->set_url(new moodle_url('/local/student_export/export_all.php', ['userid' => $userid, 'courseid' => $courseid]));
 
 $user = $DB->get_record('user', ['id' => $userid, 'deleted' => 0], '*', MUST_EXIST);
 $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
@@ -50,7 +51,7 @@ $zipname = $safeuser . '-' . $safecourse . '-all-evidence.zip';
 $zippath = $tempdir . '/' . $zipname;
 
 if ($zip->open($zippath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-    throw new moodle_exception('Could not create master ZIP.');
+    throw new moodle_exception('errorexportfailed', 'local_student_export', '', null, 'Could not create master ZIP.');
 }
 
 $added = 0;
@@ -62,9 +63,6 @@ $added = 0;
  * @param string $sourcepath
  * @param string $internalpath
  * @return bool
- * @package    local_student_export
- * @copyright  2026 LMS-Labs
- * @license    http://www.gnu.org/licenses/gpl-3.0.html GNU GPL v3 or later
  */
 function local_student_export_add_to_master_zip(ZipArchive $zip, string $sourcepath, string $internalpath): bool {
     if (!is_readable($sourcepath) || filesize($sourcepath) <= 0) {
@@ -216,35 +214,19 @@ foreach ($quizcms as $row) {
     }
 }
 
-// Get completed assignments.
-$assignsql = "SELECT cm.id AS cmid
-                FROM {assign} a
-                JOIN {course_modules} cm
-                  ON cm.instance = a.id
-                JOIN {modules} m
-                  ON m.id = cm.module
-                 AND m.name = :modname
-                JOIN {assign_submission} s
-                  ON s.assignment = a.id
-                 AND s.userid = :userid
-                 AND s.latest = 1
-                 AND s.status = :status
-               WHERE a.course = :courseid
-                 AND cm.course = a.course
-                 AND cm.visible = 1
-                 AND cm.deletioninprogress = 0
-            GROUP BY cm.id
-            ORDER BY cm.id ASC";
+// Get submitted assignments, including team submissions the student belongs to.
+$modinfo = get_fast_modinfo($course, -1);
+foreach ($modinfo->get_instances_of('assign') as $cminfo) {
+    if (!$cminfo->visible || !empty($cminfo->deletioninprogress)) {
+        continue;
+    }
 
-$assigncms = $DB->get_records_sql($assignsql, [
-    'modname' => 'assign',
-    'userid' => $userid,
-    'status' => 'submitted',
-    'courseid' => $courseid,
-]);
+    $assign = assignment_submission::get_assign($cminfo, $course);
+    if (!assignment_submission::is_submitted(assignment_submission::get_submission($assign, (int)$user->id))) {
+        continue;
+    }
 
-foreach ($assigncms as $row) {
-    $cm = get_coursemodule_from_id('assign', $row->cmid, $courseid, false, MUST_EXIST);
+    $cm = get_coursemodule_from_id('assign', $cminfo->id, $courseid, false, MUST_EXIST);
     $modulecontext = context_module::instance($cm->id);
 
     $filepath = \local_student_export\local\assignment_exporter::generate_file(
@@ -307,13 +289,11 @@ if ($DB->record_exists('modules', ['name' => 'knowledgecheck'])) {
     }
 }
 if ($added === 0) {
-    $note = "Student Export Notice\n";
-    $note .= "=====================\n\n";
-    $note .= "No completed evidence files were found for this student in this course.\n";
-    $note .= "No approved final marking sheet was found, so the final marking sheet PDF was not included.\n\n";
-    $note .= "Student: " . fullname($user) . "\n";
-    $note .= "Course: " . format_string($course->fullname) . "\n";
-    $note .= "Generated: " . userdate(time()) . "\n";
+    $note = get_string('exportnotice', 'local_student_export', (object)[
+        'student' => fullname($user),
+        'course' => format_string($course->fullname),
+        'generated' => userdate(time()),
+    ]);
 
     $zip->addFromString('export-notice.txt', $note);
 }
