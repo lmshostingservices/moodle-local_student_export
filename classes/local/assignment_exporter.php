@@ -14,15 +14,12 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-// This file is part of Moodle - http://moodle.org/.
-
 namespace local_student_export\local;
 
 defined('MOODLE_INTERNAL') || die();
 
 require_once($CFG->libdir . '/filelib.php');
 require_once($CFG->libdir . '/pdflib.php');
-require_once(__DIR__ . '/pdf_layout.php');
 
 /**
  * Assignment evidence ZIP exporter.
@@ -33,13 +30,13 @@ require_once(__DIR__ . '/pdf_layout.php');
  */
 class assignment_exporter {
     /**
-     * Generate file.
+     * Generate the evidence file: a cover sheet PDF, or a ZIP with the uploaded files.
      *
      * @param \stdClass $user
      * @param \stdClass $course
      * @param \stdClass $cm
      * @param \context_module $modulecontext
-     * @return string
+     * @return string Path of the generated file.
      */
     public static function generate_file(
         \stdClass $user,
@@ -49,28 +46,21 @@ class assignment_exporter {
     ): string {
         global $DB;
 
-        $assignment = $DB->get_record('assign', [
-        'id' => $cm->instance,
-        'course' => $course->id,
-        ], '*', MUST_EXIST);
+        $assign = assignment_submission::get_assign($cm, $course);
+        $assignment = $assign->get_instance();
 
-        $submission = $DB->get_record('assign_submission', [
-        'assignment' => $assignment->id,
-        'userid' => $user->id,
-        'latest' => 1,
-        ], '*', MUST_EXIST);
+        $submission = assignment_submission::get_submission($assign, (int)$user->id);
+        if (!$submission) {
+            throw new \moodle_exception('errornosubmission', 'local_student_export');
+        }
 
-        $grade = $DB->get_record('assign_grades', [
-        'assignment' => $assignment->id,
-        'userid' => $user->id,
-        'attemptnumber' => $submission->attemptnumber,
-        ]) ?: null;
+        $grade = assignment_submission::get_grade($assign, (int)$user->id, $submission);
 
         $grader = null;
-        if ($grade && !empty($grade->grader)) {
+        if ($grade && !empty($grade->grader) && $grade->grader > 0) {
             $grader = $DB->get_record('user', [
-            'id' => $grade->grader,
-            'deleted' => 0,
+                'id' => $grade->grader,
+                'deleted' => 0,
             ]) ?: null;
         }
 
@@ -89,14 +79,15 @@ class assignment_exporter {
                 $grader,
                 $manifest,
                 $tempdir,
-                $onlinetext
+                $onlinetext,
+                $modulecontext
             );
         }
 
         $zip = new \ZipArchive();
 
         $safeuser = clean_param(fullname($user), PARAM_FILE);
-        $safeactivity = clean_param($assignment->name, PARAM_FILE);
+        $safeactivity = clean_param(format_string($assignment->name), PARAM_FILE);
         $zipname = $safeuser . '-' . $safeactivity . '-evidence.zip';
         $zippath = $tempdir . '/' . $zipname;
 
@@ -115,7 +106,8 @@ class assignment_exporter {
             $grader,
             $manifest,
             $tempdir,
-            $onlinetext
+            $onlinetext,
+            $modulecontext
         );
 
         if (!is_readable($coverpath)) {
@@ -130,7 +122,7 @@ class assignment_exporter {
 
         $entriesadded++;
 
-        $finalmarkingsheet = self::find_final_marking_sheet($user, $course, $modulecontext);
+        $finalmarkingsheet = self::find_final_marking_sheet($user, $modulecontext);
         if ($finalmarkingsheet && is_readable($finalmarkingsheet)) {
             if ($zip->addFile($finalmarkingsheet, 'final-marking-sheet.pdf')) {
                 $entriesadded++;
@@ -153,7 +145,7 @@ class assignment_exporter {
     }
 
     /**
-     * Download assignment evidence ZIP.
+     * Download assignment evidence.
      *
      * @param \stdClass $user
      * @param \stdClass $course
@@ -193,23 +185,9 @@ class assignment_exporter {
         \stdClass $submission,
         array &$manifest
     ): int {
-        $fs = get_file_storage();
         $entriesadded = 0;
 
-        $files = $fs->get_area_files(
-            $modulecontext->id,
-            'assignsubmission_file',
-            'submission_files',
-            $submission->id,
-            'filename',
-            false
-        );
-
-        foreach ($files as $file) {
-            if ($file->is_directory()) {
-                continue;
-            }
-
+        foreach (self::get_submission_files($modulecontext, $submission) as $file) {
             $filename = $file->get_filename();
             $filepath = trim($file->get_filepath(), '/');
 
@@ -248,6 +226,7 @@ class assignment_exporter {
      * @param array $manifest
      * @param string $tempdir
      * @param string $onlinetext
+     * @param \context_module $modulecontext
      * @return string
      */
     private static function create_cover_sheet(
@@ -259,48 +238,55 @@ class assignment_exporter {
         ?\stdClass $grader,
         array $manifest,
         string $tempdir,
-        string $onlinetext = ''
+        string $onlinetext,
+        \context_module $modulecontext
     ): string {
         global $SITE;
+
         $pdf = new \pdf('P', 'mm', 'A4', true, 'UTF-8', false);
 
         $pdf->SetCreator('Moodle local_student_export');
         $pdf->SetAuthor('Moodle');
-        $pdf->SetTitle('Assignment Evidence Cover Sheet');
-        $pdf->SetSubject('Assessment evidence');
+        $pdf->SetTitle(get_string('pdfassigntitle', 'local_student_export'));
+        $pdf->SetSubject(get_string('pdfsubject', 'local_student_export'));
         $pdf->SetMargins(15, 15, 15);
         $pdf->AddPage();
-        $gradername = $grader ? fullname($grader) : 'Not graded';
+
+        $gradername = $grader ? fullname($grader) : get_string('notgraded', 'local_student_export');
         $submittedtime = !empty($submission->timemodified) ? userdate($submission->timemodified) : '-';
         $assessedtime = (!empty($grade) && !empty($grade->timemodified)) ? userdate($grade->timemodified) : '-';
+        $coursecontext = \context_course::instance($course->id);
 
         $headerdata = [
             'student' => fullname($user),
-            'school' => $course->fullname,
-            'intake' => $course->shortname,
-            'activity' => $assignment->name,
+            'school' => format_string($course->fullname, true, ['context' => $coursecontext]),
+            'intake' => format_string($course->shortname, true, ['context' => $coursecontext]),
+            'activity' => format_string($assignment->name, true, ['context' => $modulecontext]),
             'revision' => '1',
             'attemptnumber' => isset($submission->attemptnumber) ? (string)($submission->attemptnumber + 1) : '1',
-            'status' => !empty($submission->status) ? ucfirst($submission->status) : 'Submitted',
+            'status' => pdf_layout::submission_status((string)$submission->status),
             'organisation' => format_string($SITE->fullname),
             'commenced' => $submittedtime,
             'submitted' => $submittedtime,
             'assessed' => $assessedtime,
             'assessedby' => $gradername,
-            'informationtitle' => $assignment->name,
+            'informationtitle' => format_string($assignment->name, true, ['context' => $modulecontext]),
         ];
 
         $html = pdf_layout::activity_record_header_html($headerdata) .
-            self::cover_sheet_html($user, $course, $assignment, $submission, $grade, $grader, $manifest, $onlinetext);
+            self::cover_sheet_html(
+                $user,
+                $course,
+                $assignment,
+                $submission,
+                $grade,
+                $gradername,
+                $manifest,
+                $onlinetext,
+                $modulecontext
+            );
 
-        $pdf->writeHTML(
-            $html,
-            true,
-            false,
-            true,
-            false,
-            ''
-        );
+        pdf_html::write($pdf, $html);
 
         $coverpath = $tempdir . '/compliance-cover-sheet.pdf';
         $pdf->Output($coverpath, 'F');
@@ -317,9 +303,10 @@ class assignment_exporter {
      * @param \stdClass $assignment
      * @param \stdClass $submission
      * @param \stdClass|null $grade
-     * @param \stdClass|null $grader
+     * @param string $gradername
      * @param array $manifest
      * @param string $onlinetext
+     * @param \context_module $modulecontext
      * @return string
      */
     private static function cover_sheet_html(
@@ -328,11 +315,11 @@ class assignment_exporter {
         \stdClass $assignment,
         \stdClass $submission,
         ?\stdClass $grade,
-        ?\stdClass $grader,
+        string $gradername,
         array $manifest,
-        string $onlinetext = ''
+        string $onlinetext,
+        \context_module $modulecontext
     ): string {
-        $gradername = $grader ? fullname($grader) : 'Not graded';
         $gradestr = '-';
 
         if ($grade && isset($grade->grade) && (float)$grade->grade >= 0) {
@@ -340,52 +327,64 @@ class assignment_exporter {
         }
 
         $submitted = !empty($submission->timemodified) ? userdate($submission->timemodified) : '-';
-        $feedback = self::get_feedback_text($assignment, $grade);
+        $feedback = self::get_feedback_text($assignment, $grade, $modulecontext);
         $manifestrows = self::manifest_rows($manifest);
         $onlinetextsection = '';
+        $str = fn(string $key) => s(get_string($key, 'local_student_export'));
 
         if (trim($onlinetext) !== '') {
             $onlinetextsection = '
-                <h2>Online Text Submission</h2>
+                <h2>' . $str('onlinetextsubmission') . '</h2>
                 <div border="1" cellpadding="5">
                     ' . $onlinetext . '
                 </div>
             ';
         }
 
+        $teamrow = '';
+        if (!empty($submission->groupid) || (int)$submission->userid === 0) {
+            $teamrow = '<tr><th>' . $str('teamsubmission') . '</th><td>' . $str('yes') . '</td></tr>';
+        }
+
+        $coursecontext = \context_course::instance($course->id);
+
         return '
-        <h2>Assessment Evidence Cover Sheet</h2>
-        <h2>Student</h2>
+        <h2>' . $str('pdfassigntitle') . '</h2>
+        <h2>' . $str('student') . '</h2>
             <table border="1" cellpadding="5">
-                <tr><th width="30%">Full name</th><td width="70%">' . s(fullname($user)) . '</td></tr>
-                <tr><th>Email</th><td>' . s($user->email) . '</td></tr>
+                <tr><th width="30%">' . $str('fullname') . '</th><td width="70%">' . s(fullname($user)) . '</td></tr>
+                <tr><th>' . $str('email') . '</th><td>' . s($user->email) . '</td></tr>
             </table>
 
-            <h2>Assessment</h2>
+            <h2>' . $str('assessment') . '</h2>
             <table border="1" cellpadding="5">
-                <tr><th width="30%">Course</th><td width="70%">' . s($course->fullname) . '</td></tr>
-                <tr><th>Assignment</th><td>' . s($assignment->name) . '</td></tr>
-                <tr><th>Submission status</th><td>' . s($submission->status) . '</td></tr>
-                <tr><th>Submitted</th><td>' . s($submitted) . '</td></tr>
-                <tr><th>Grade</th><td>' . s($gradestr) . '</td></tr>
-                <tr><th>Grader</th><td>' . s($gradername) . '</td></tr>
+                <tr><th width="30%">' . $str('course') . '</th><td width="70%">' .
+                    s(format_string($course->fullname, true, ['context' => $coursecontext])) . '</td></tr>
+                <tr><th>' . $str('assignment') . '</th><td>' .
+                    s(format_string($assignment->name, true, ['context' => $modulecontext])) . '</td></tr>
+                <tr><th>' . $str('submissionstatus') . '</th><td>' .
+                    s(pdf_layout::submission_status((string)$submission->status)) . '</td></tr>
+                ' . $teamrow . '
+                <tr><th>' . $str('submitted') . '</th><td>' . s($submitted) . '</td></tr>
+                <tr><th>' . $str('grade') . '</th><td>' . s($gradestr) . '</td></tr>
+                <tr><th>' . $str('grader') . '</th><td>' . s($gradername) . '</td></tr>
             </table>
 
-            <h2>Grader Feedback</h2>
+            <h2>' . $str('graderfeedback') . '</h2>
             <div border="1" cellpadding="5">' . $feedback . '</div>
             ' . $onlinetextsection . '
-            <h2>Uploaded File Manifest</h2>
+            <h2>' . $str('filemanifest') . '</h2>
             <table border="1" cellpadding="5">
                 <tr>
-                    <th width="25%">Filename</th>
-                    <th width="35%">ZIP path</th>
-                    <th width="15%">Size</th>
-                    <th width="25%">Modified</th>
+                    <th width="25%">' . $str('filename') . '</th>
+                    <th width="35%">' . $str('zippath') . '</th>
+                    <th width="15%">' . $str('size') . '</th>
+                    <th width="25%">' . $str('modified') . '</th>
                 </tr>
                 ' . $manifestrows . '
             </table>
 
-            <p><em>Generated by Moodle local_student_export.</em></p>
+            <p><em>' . $str('pdfgeneratedby') . '</em></p>
         ';
     }
 
@@ -397,7 +396,7 @@ class assignment_exporter {
      */
     private static function manifest_rows(array $manifest): string {
         if (empty($manifest)) {
-            return '<tr><td colspan="4">No uploaded files found for this submission.</td></tr>';
+            return '<tr><td colspan="4">' . s(get_string('nouploadedfiles', 'local_student_export')) . '</td></tr>';
         }
 
         $rows = '';
@@ -415,21 +414,22 @@ class assignment_exporter {
     }
 
     /**
-     * Get assignment feedback text.
+     * Get assignment feedback comments, with their images read through the File API.
      *
      * @param \stdClass $assignment
      * @param \stdClass|null $grade
+     * @param \context_module $modulecontext
      * @return string
      */
-    private static function get_feedback_text(\stdClass $assignment, ?\stdClass $grade): string {
-        global $DB, $SITE;
+    private static function get_feedback_text(\stdClass $assignment, ?\stdClass $grade, \context_module $modulecontext): string {
+        global $DB;
 
         if (!$grade) {
-            return 'No grade record found.';
+            return s(get_string('nograderecord', 'local_student_export'));
         }
 
         if (!$DB->get_manager()->table_exists('assignfeedback_comments')) {
-            return 'Feedback comments plugin table not found.';
+            return s(get_string('nofeedback', 'local_student_export'));
         }
 
         $feedback = $DB->get_record('assignfeedback_comments', [
@@ -437,24 +437,29 @@ class assignment_exporter {
             'grade' => $grade->id,
         ]);
 
-        if (!$feedback || empty($feedback->commenttext)) {
-            return 'No feedback text found.';
+        if (!$feedback || trim((string)$feedback->commenttext) === '') {
+            return s(get_string('nofeedback', 'local_student_export'));
         }
 
-        return format_text($feedback->commenttext, $feedback->commentformat);
+        return pdf_html::format_area_text(
+            (string)$feedback->commenttext,
+            (int)$feedback->commentformat,
+            $modulecontext,
+            'assignfeedback_comments',
+            'feedback',
+            (int)$grade->id
+        );
     }
 
     /**
-     * Future-proof hook for local_finalmarkingsheet integration.
+     * Find a final marking sheet stored for this student in the activity, if any.
      *
      * @param \stdClass $user
-     * @param \stdClass $course
      * @param \context_module $modulecontext
      * @return string|null
      */
     private static function find_final_marking_sheet(
         \stdClass $user,
-        \stdClass $course,
         \context_module $modulecontext
     ): ?string {
         $fs = get_file_storage();
@@ -469,10 +474,6 @@ class assignment_exporter {
         );
 
         foreach ($files as $file) {
-            if ($file->is_directory()) {
-                continue;
-            }
-
             $tempdir = make_request_directory();
             $path = $tempdir . '/final-marking-sheet-' . clean_param($file->get_filename(), PARAM_FILE);
             $file->copy_content_to($path);
@@ -482,6 +483,25 @@ class assignment_exporter {
 
         return null;
     }
+
+    /**
+     * Get the uploaded files of a submission.
+     *
+     * @param \context_module $modulecontext
+     * @param \stdClass $submission
+     * @return \stored_file[]
+     */
+    private static function get_submission_files(\context_module $modulecontext, \stdClass $submission): array {
+        return get_file_storage()->get_area_files(
+            $modulecontext->id,
+            'assignsubmission_file',
+            'submission_files',
+            $submission->id,
+            'filename',
+            false
+        );
+    }
+
     /**
      * Count uploaded assignment submission files.
      *
@@ -493,30 +513,11 @@ class assignment_exporter {
         \context_module $modulecontext,
         \stdClass $submission
     ): int {
-        $fs = get_file_storage();
-
-        $files = $fs->get_area_files(
-            $modulecontext->id,
-            'assignsubmission_file',
-            'submission_files',
-            $submission->id,
-            'filename',
-            false
-        );
-
-        $count = 0;
-
-        foreach ($files as $file) {
-            if (!$file->is_directory()) {
-                $count++;
-            }
-        }
-
-        return $count;
+        return count(self::get_submission_files($modulecontext, $submission));
     }
 
     /**
-     * Get online text assignment submission HTML.
+     * Get online text submission HTML, with its images read through the File API.
      *
      * @param \stdClass $assignment
      * @param \stdClass $submission
@@ -528,23 +529,28 @@ class assignment_exporter {
         \stdClass $submission,
         \context_module $modulecontext
     ): string {
-        global $DB, $SITE;
+        global $DB;
 
         if (!$DB->get_manager()->table_exists('assignsubmission_onlinetext')) {
             return '';
         }
 
         $record = $DB->get_record('assignsubmission_onlinetext', [
-        'assignment' => $assignment->id,
-        'submission' => $submission->id,
+            'assignment' => $assignment->id,
+            'submission' => $submission->id,
         ]);
 
         if (!$record || trim((string)$record->onlinetext) === '') {
             return '';
         }
 
-        return format_text($record->onlinetext, $record->onlineformat, [
-        'context' => $modulecontext,
-        ]);
+        return pdf_html::format_area_text(
+            (string)$record->onlinetext,
+            (int)$record->onlineformat,
+            $modulecontext,
+            'assignsubmission_onlinetext',
+            'submissions_onlinetext',
+            (int)$submission->id
+        );
     }
 }

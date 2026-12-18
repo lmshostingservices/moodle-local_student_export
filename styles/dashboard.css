@@ -418,18 +418,6 @@
         linear-gradient(135deg, rgba(67, 71, 204, 0.05), rgba(140, 204, 62, 0.07));
 }
 
-.local-student-export .form-group::after {
-    content: "AJAX enabled · no page reload";
-    justify-self: end;
-    padding: 7px 13px;
-    border: 1px solid rgba(140, 204, 62, 0.42);
-    border-radius: 999px;
-    background: linear-gradient(135deg, var(--lse-secondary-soft), rgba(67, 71, 204, 0.08));
-    color: var(--lse-primary);
-    font-size: 12px;
-    font-weight: 900;
-    white-space: nowrap;
-}
 
 .local-student-export label {
     margin: 0;
@@ -534,14 +522,6 @@
     background: #fcfcfd;
 }
 
-.local-student-export .list-group::before {
-    content: "Available Records";
-    display: block;
-    margin: 0 0 2px;
-    color: var(--lse-dark);
-    font-size: 15px;
-    font-weight: 900;
-}
 
 /* Record row:
    icon | full name | email/username */

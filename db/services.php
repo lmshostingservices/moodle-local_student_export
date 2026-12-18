@@ -18,11 +18,9 @@
  * local_student_export file.
  *
  * @package    local_student_export
- * @copyright  2026 LMS-Labs
- * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright  2026 LMS Labs (LMS Hosting Services)
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-
-// This file is part of Moodle - http://moodle.org/.
 
 defined('MOODLE_INTERNAL') || die();
 

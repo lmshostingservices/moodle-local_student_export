@@ -14,15 +14,12 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-// This file is part of Moodle - http://moodle.org/.
-
 namespace local_student_export\local;
 
 defined('MOODLE_INTERNAL') || die();
 
 require_once($CFG->libdir . '/filelib.php');
 require_once($CFG->libdir . '/pdflib.php');
-require_once(__DIR__ . '/pdf_layout.php');
 
 
 /**
@@ -80,13 +77,7 @@ class knowledgecheck_exporter {
         );
 
         if (!$attempts) {
-            throw new \moodle_exception(
-                'errorexportfailed',
-                'local_student_export',
-                '',
-                null,
-                'No completed knowledge check attempts found for this student.'
-            );
+            throw new \moodle_exception('errornoattempt', 'local_student_export');
         }
 
         $attemptsummary = self::get_attempt_summary($knowledgecheck->id, $user->id);
@@ -102,7 +93,7 @@ class knowledgecheck_exporter {
             ];
         }
 
-        $timeline = self::get_activity_timeline($user->id, $course->id, $cm->id);
+        $timeline = activity_timeline::get((int)$user->id, (int)$course->id, (int)$cm->id);
 
         $firstattempt = null;
         $lastattempt = null;
@@ -132,32 +123,32 @@ class knowledgecheck_exporter {
 
         $headerdata = [
         'student' => fullname($user),
-        'school' => $course->fullname,
+        'school' => format_string($course->fullname),
         'intake' => $course->shortname,
-        'activity' => $knowledgecheck->name,
+        'activity' => format_string($knowledgecheck->name, true, ['context' => $modulecontext]),
         'revision' => '1',
         'attemptnumber' => (string)count($attemptblocks),
-        'status' => 'Completed',
+        'status' => get_string('completed', 'local_student_export'),
         'organisation' => format_string($SITE->fullname),
         'commenced' => $commenced,
         'submitted' => $submitted,
         'assessed' => $assessed,
-        'assessedby' => 'Auto-marked',
-        'informationtitle' => $knowledgecheck->name,
+        'assessedby' => get_string('automarked', 'local_student_export'),
+        'informationtitle' => format_string($knowledgecheck->name, true, ['context' => $modulecontext]),
         ];
 
         $pdf = new \pdf('P', 'mm', 'A4', true, 'UTF-8', false);
         $pdf->SetCreator('Moodle local_student_export');
         $pdf->SetAuthor('Moodle');
-        $pdf->SetTitle('Knowledge Check Assessment Evidence');
-        $pdf->SetSubject('Assessment evidence');
+        $pdf->SetTitle(get_string('pdfkctitle', 'local_student_export'));
+        $pdf->SetSubject(get_string('pdfsubject', 'local_student_export'));
         $pdf->SetMargins(15, 15, 15);
         $pdf->AddPage();
 
         $html = pdf_layout::activity_record_header_html($headerdata) .
         self::pdf_html($user, $course, $knowledgecheck, $attemptblocks, $timeline, $attemptsummary);
 
-        $pdf->writeHTML($html, true, false, true, false, '');
+        pdf_html::write($pdf, $html);
 
         $safeuser = clean_param(fullname($user), PARAM_FILE);
         $safeactivity = clean_param($knowledgecheck->name, PARAM_FILE);
@@ -465,56 +456,6 @@ class knowledgecheck_exporter {
     }
 
     /**
-     * Get timeline logs.
-     *
-     * @param int $userid
-     * @param int $courseid
-     * @param int $cmid
-     * @return array
-     */
-    private static function get_activity_timeline(int $userid, int $courseid, int $cmid): array {
-        global $DB, $SITE;
-
-        if (!$DB->get_manager()->table_exists('logstore_standard_log')) {
-            return [];
-        }
-
-        $records = $DB->get_records_sql(
-            "SELECT id,
-                    timecreated,
-                    eventname,
-                    action,
-                    target,
-                    crud
-               FROM {logstore_standard_log}
-              WHERE userid = :userid
-                AND courseid = :courseid
-                AND contextlevel = :contextmodule
-                AND contextinstanceid = :cmid
-           ORDER BY timecreated ASC, id ASC",
-            [
-                'userid' => $userid,
-                'courseid' => $courseid,
-                'contextmodule' => CONTEXT_MODULE,
-                'cmid' => $cmid,
-            ]
-        );
-
-        $timeline = [];
-
-        foreach ($records as $record) {
-            $timeline[] = [
-                'timestr' => userdate((int)$record->timecreated),
-                'eventname' => $record->eventname,
-                'action' => $record->action,
-                'target' => $record->target,
-            ];
-        }
-
-        return $timeline;
-    }
-
-    /**
      * Pdf html.
      *
      * @param \stdClass $user
@@ -539,8 +480,9 @@ class knowledgecheck_exporter {
         $completedattempts = $attemptsummary['completedattempts'] ?? 0;
         $inprogressattempts = $attemptsummary['inprogressattempts'] ?? 0;
 
+        $str = fn(string $key) => s(get_string($key, 'local_student_export'));
         $allowedattemptsdisplay = $baseattempts === 0
-        ? 'Unlimited'
+        ? get_string('unlimited', 'local_student_export')
         : (string)($baseattempts + $extraattempts);
 
         $latestscore = '-';
@@ -567,17 +509,17 @@ class knowledgecheck_exporter {
             }
 
             $attemptshtml .= '
-            <h2>Attempt ' . $attemptnumber . '</h2>
+            <h2>' . s(get_string('attemptheading', 'local_student_export', $attemptnumber)) . '</h2>
             <table border="1" cellpadding="5">
-                <tr><th width="30%">Attempt Record ID</th><td width="70%">' . s($attempt->id) . '</td></tr>
-                <tr><th>Status</th><td>Completed</td></tr>
-                <tr><th>Start Time</th><td>' . s($started) . '</td></tr>
-                <tr><th>End Time</th><td>' . s($finished) . '</td></tr>
-                <tr><th>Time Taken</th><td>' . s($timetaken) . '</td></tr>
-                <tr><th>Score</th><td>' . s($score['awarded'] . ' / ' . $score['total']) . '</td></tr>
+                <tr><th width="30%">' . $str('attemptrecordid') . '</th><td width="70%">' . s($attempt->id) . '</td></tr>
+                <tr><th>' . $str('status') . '</th><td>' . $str('completed') . '</td></tr>
+                <tr><th>' . $str('starttime') . '</th><td>' . s($started) . '</td></tr>
+                <tr><th>' . $str('endtime') . '</th><td>' . s($finished) . '</td></tr>
+                <tr><th>' . $str('timetaken') . '</th><td>' . s($timetaken) . '</td></tr>
+                <tr><th>' . $str('score') . '</th><td>' . s($score['awarded'] . ' / ' . $score['total']) . '</td></tr>
             </table>
 
-            <h3>Attempt ' . $attemptnumber . ' - Question and Answer Evidence</h3>
+            <h3>' . s(get_string('attemptquestionsheading', 'local_student_export', $attemptnumber)) . '</h3>
             ' . self::questions_html($questions) . '
         ';
 
@@ -585,32 +527,33 @@ class knowledgecheck_exporter {
         }
 
         return '
-    <h2>Knowledge Check Evidence Summary</h2>
+    <h2>' . $str('kcsummary') . '</h2>
     <table border="1" cellpadding="5">
-            <tr><th width="30%">Student Full Name</th><td width="70%">' . s(fullname($user)) . '</td></tr>
-            <tr><th>Email</th><td>' . s($user->email) . '</td></tr>
-            <tr><th>Course Name</th><td>' . s($course->fullname) . '</td></tr>
-            <tr><th>Activity Name</th><td>' . s($knowledgecheck->name) . '</td></tr>
-            <tr><th>Latest Completed Score</th><td>' . s($latestscore) . '</td></tr>
-            <tr><th>Passing Grade</th><td>' . s((string)$knowledgecheck->passinggrade) . '%</td></tr>
+            <tr><th width="30%">' . $str('studentfullname') . '</th><td width="70%">' . s(fullname($user)) . '</td></tr>
+            <tr><th>' . $str('email') . '</th><td>' . s($user->email) . '</td></tr>
+            <tr><th>' . $str('coursename') . '</th><td>' . s(format_string($course->fullname)) . '</td></tr>
+            <tr><th>' . $str('activityname') . '</th><td>' . s($knowledgecheck->name) . '</td></tr>
+            <tr><th>' . $str('latestscore') . '</th><td>' . s($latestscore) . '</td></tr>
+            <tr><th>' . $str('passinggrade') . '</th><td>' . s((string)$knowledgecheck->passinggrade) . '%</td></tr>
         </table>
 
-        <h2>Attempt Summary</h2>
+        <h2>' . $str('attemptsummary') . '</h2>
         <table border="1" cellpadding="5">
-            <tr><th width="30%">Total Attempts Used</th><td width="70%">' . s((string)$totalusedattempts) . '</td></tr>
-            <tr><th>Completed Attempts</th><td>' . s((string)$completedattempts) . '</td></tr>
-            <tr><th>In Progress Attempts</th><td>' . s((string)$inprogressattempts) . '</td></tr>
-            <tr><th>Base Attempt Limit</th><td>' . s((string)$baseattempts) . '</td></tr>
-            <tr><th>Extra Attempts Granted</th><td>' . s((string)$extraattempts) . '</td></tr>
-            <tr><th>Total Allowed Attempts</th><td>' . s($allowedattemptsdisplay) . '</td></tr>
+            <tr><th width="30%">' . $str('totalattemptsused') . '</th>
+                <td width="70%">' . s((string)$totalusedattempts) . '</td></tr>
+            <tr><th>' . $str('completedattempts') . '</th><td>' . s((string)$completedattempts) . '</td></tr>
+            <tr><th>' . $str('inprogressattempts') . '</th><td>' . s((string)$inprogressattempts) . '</td></tr>
+            <tr><th>' . $str('baseattemptlimit') . '</th><td>' . s((string)$baseattempts) . '</td></tr>
+            <tr><th>' . $str('extraattempts') . '</th><td>' . s((string)$extraattempts) . '</td></tr>
+            <tr><th>' . $str('totalallowedattempts') . '</th><td>' . s($allowedattemptsdisplay) . '</td></tr>
         </table>
 
         ' . $attemptshtml . '
 
-        <h2>Timeline</h2>
+        <h2>' . $str('timeline') . '</h2>
         ' . self::timeline_html($timeline) . '
 
-        <p><em>Generated by Moodle local_student_export.</em></p>
+        <p><em>' . $str('pdfgeneratedby') . '</em></p>
     ';
     }
     /**
@@ -643,20 +586,22 @@ class knowledgecheck_exporter {
      */
     private static function questions_html(array $questions): string {
         if (empty($questions)) {
-            return '<p>No question evidence found for this attempt.</p>';
+            return '<p>' . s(get_string('noquestionevidence', 'local_student_export')) . '</p>';
         }
 
+        $str = fn(string $key) => s(get_string($key, 'local_student_export'));
         $html = '';
 
         foreach ($questions as $question) {
             $html .= '
-                <h3>Question ' . s($question['questionnumber']) . '</h3>
+                <h3>' . s(get_string('questionnumber', 'local_student_export', $question['questionnumber'])) . '</h3>
                 <table border="1" cellpadding="5">
-                    <tr><th width="25%">Question Prompt</th><td width="75%">' . $question['questiontext'] . '</td></tr>
-                    <tr><th>Student Response</th><td>' . $question['selectedtext'] . '</td></tr>
-                    <tr><th>Correct Answer</th><td>' . $question['correcttext'] . '</td></tr>
-                    <tr><th>Marks Awarded</th><td>' . s($question['marksawarded']) . '</td></tr>
-                    <tr><th>Educator Feedback</th><td>' . $question['feedback'] . '</td></tr>
+                    <tr><th width="25%">' . $str('questionprompt') . '</th>
+                        <td width="75%">' . $question['questiontext'] . '</td></tr>
+                    <tr><th>' . $str('studentresponse') . '</th><td>' . $question['selectedtext'] . '</td></tr>
+                    <tr><th>' . $str('correctanswer') . '</th><td>' . $question['correcttext'] . '</td></tr>
+                    <tr><th>' . $str('marksawarded') . '</th><td>' . s($question['marksawarded']) . '</td></tr>
+                    <tr><th>' . $str('educatorfeedback') . '</th><td>' . $question['feedback'] . '</td></tr>
                 </table>
                 <br>
             ';
@@ -672,10 +617,11 @@ class knowledgecheck_exporter {
      * @return string
      */
     private static function timeline_html(array $timeline): string {
+        $str = fn(string $key) => s(get_string($key, 'local_student_export'));
         $rows = '';
 
         if (empty($timeline)) {
-            $rows = '<tr><td colspan="4">No timeline log records found.</td></tr>';
+            $rows = '<tr><td colspan="4">' . $str('notimeline') . '</td></tr>';
         } else {
             foreach ($timeline as $event) {
                 $rows .= '
@@ -692,10 +638,10 @@ class knowledgecheck_exporter {
         return '
             <table border="1" cellpadding="5">
                 <tr>
-                    <th width="25%">Timestamp</th>
-                    <th width="15%">Action</th>
-                    <th width="20%">Target</th>
-                    <th width="40%">Event</th>
+                    <th width="25%">' . $str('timestamp') . '</th>
+                    <th width="15%">' . $str('action') . '</th>
+                    <th width="20%">' . $str('target') . '</th>
+                    <th width="40%">' . $str('event') . '</th>
                 </tr>
                 ' . $rows . '
             </table>
